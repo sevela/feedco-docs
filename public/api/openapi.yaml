@@ -2,7 +2,7 @@ openapi: "3.0.3"
 
 info:
   title: Feedco API
-  version: "1.1.3"
+  version: "1.2.0"
   description: |
     **Feedco** je integrační API propojující e-commerce platformy s ERP systémem Helios iNuvio.
 
@@ -171,6 +171,14 @@ paths:
         Pro zajištění bezpečného opakování požadavku přidejte header `Idempotency-Key`.
         Při opakovaném volání se stejným klíčem (do 24 h) server vrátí uloženou odpověď
         bez opětovného vytvoření objednávky.
+
+        ### Odložené založení
+
+        Když se objednávku v ERP nepodaří založit hned (timeout, deadlock, nedostupná databáze),
+        API ji přijme, vrátí `201` s `queued: true` a `orderId: null` a založení samo opakuje
+        na pozadí. E-shop nic znovu posílat nemusí. Platba (`PUT .../payment`) a stav
+        (`PUT .../status`) poslané na takovou objednávku vrátí `200` s `queued: true`
+        a zapíšou se hned po jejím založení. Chybu dostane e-shop jen u neplatného těla (`400`).
       tags: [Orders]
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -248,6 +256,7 @@ paths:
                 code: "OBJ2026001"
                 status: "010"
                 error: null
+                queued: false
                 requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
                 ts: "2026-03-31T09:05:00+00:00"
         "400":
@@ -1513,7 +1522,12 @@ components:
           example: true
         orderId:
           type: integer
-          description: Interní ID vytvořené objednávky v ERP (`Tabx_aPilot_Objednavky_H.ID`)
+          nullable: true
+          description: Interní ID vytvořené objednávky v ERP (`Tabx_aPilot_Objednavky_H.ID`); `null`, když čeká na odložené založení
+        queued:
+          type: boolean
+          description: "`true` = objednávka je přijatá, ale v ERP se založí až na pozadí"
+          example: false
         externalOrderId:
           type: string
           nullable: true
@@ -1816,6 +1830,9 @@ components:
               type: integer
               nullable: true
               example: 1
+        queued:
+          type: boolean
+          description: "`true` = objednávka čeká na odložené založení, platba se zapíše po něm"
         requestId:
           type: string
           format: uuid
@@ -1851,6 +1868,9 @@ components:
           nullable: true
           description: Stav před změnou
           example: "020"
+        queued:
+          type: boolean
+          description: "`true` = objednávka čeká na odložené založení, stav se zapíše po něm (`previousStatus` je pak `null`)"
         requestId:
           type: string
           format: uuid
