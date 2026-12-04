@@ -10,12 +10,23 @@ info:
     - Synchronizaci produktového katalogu (produkty, kategorie, série, edice, ocenění, osoby)
     - Příjem a správu objednávek
     - Dotazování na způsoby dopravy a platby
-    - Zakládání firemních aktivit (reklamace, dotazy z webových formulářů)
+    - Zakládání a čtení firemních aktivit (reklamace, dotazy z webových formulářů, záznamy z CRM)
+    - Synchronizaci organizací a kontaktních osob s CRM (čtení, hledání, zakládání, úpravy)
+    - Čtení vydaných a přijatých faktur včetně položek, salda a stavu úhrady
 
     ## Dostupnost endpointů
 
     Endpoint `POST /v1/orders/hash` je volitelný a zapíná se jen na vybraných instancích.
     Jestli ho vaše instance má, ukazuje `capabilities.orders.get_hash` v odpovědi `GET /v1/me`.
+
+    Endpointy organizací, kontaktních osob, faktur a čtení aktivit stojí na SQL procedurách,
+    které se na instanci instalují zvlášť. Kde procedura chybí, endpoint vrací `501 not_implemented`.
+
+    ## Delta synchronizace (organizace, osoby, aktivity, faktury)
+
+    Seznamy jsou řazené podle `updated_at` vzestupně. Klient si pamatuje nejvyšší `updated_at`
+    z minulého běhu a posílá ho jako `changed_since`; stránkuje, dokud nedostane neúplnou stránku.
+    Smazané záznamy se v delta synchronizaci neobjeví.
 
     ## Autentizace
 
@@ -81,7 +92,13 @@ tags:
   - name: Payment
     description: Platební metody
   - name: Activities
-    description: Firemní aktivity (reklamace, dotazy)
+    description: Firemní aktivity (kontaktní jednání), zakládání i čtení
+  - name: Organizations
+    description: Organizace (zákazníci a dodavatelé) pro synchronizaci s CRM
+  - name: Contacts
+    description: Kontaktní osoby a jejich vazby na organizace
+  - name: Invoices
+    description: Vydané a přijaté faktury, saldo a stav úhrady
 
 security:
   - basicAuth: []
@@ -1068,8 +1085,9 @@ paths:
       description: |
         Založí firemní aktivitu v Helios Inuvio, např. reklamaci nebo dotaz z webového formuláře.
 
-        Aktivita se v Heliosu naváže na organizaci a kontaktní osobu. Jestli se zakládají nové,
-        nebo se dohledávají existující, určuje nastavení dané instance. Kontaktní údaje
+        Aktivita se v Heliosu naváže na organizaci a kontaktní osobu. Když znáte jejich ID
+        (`organization_id`, `contact_id`), pošlete je; jinak se dohledají podle IČO a e-mailu,
+        případně založí nové. Přesné chování může upravit procedura dané instance. Kontaktní údaje
         (jméno, e-mail, telefon, organizace, IČO) se navíc zapíšou na začátek popisu aktivity.
         Kód kategorie (`category`) dodá implementátor Heliosu, neznámá kategorie vrátí `400`.
       tags: [Activities]
@@ -1104,6 +1122,8 @@ paths:
                 activityId: 5123
                 number: "REK00042"
                 organizationNumber: 1234
+                organizationId: 2051
+                contactId: 1187
                 requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
                 ts: "2026-10-07T08:15:00+00:00"
         "400":
@@ -1121,6 +1141,570 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalError"
+
+    get:
+      operationId: listActivities
+      summary: Seznam aktivit
+      description: |
+        Aktivity (kontaktní jednání) z Heliosu. Výchozí řazení `sort=changed` je podle času poslední změny
+        vzestupně a slouží k synchronizaci s `changed_since`. `sort=newest` řadí od nejnovějšího data aktivity.
+      tags: [Activities]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/ChangedSince"
+        - $ref: "#/components/parameters/OrganizationIdFilter"
+        - name: contact_id
+          in: query
+          description: "Filtr: aktivity s touto kontaktní osobou"
+          schema:
+            type: integer
+            minimum: 1
+        - name: category
+          in: query
+          description: "Filtr: kód kategorie (viz `GET /v1/activity-categories`)"
+          schema:
+            type: string
+            maxLength: 3
+        - name: date_from
+          in: query
+          description: "Filtr: aktivity s datem od (YYYY-MM-DD)"
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          description: "Filtr: aktivity s datem do (YYYY-MM-DD)"
+          schema:
+            type: string
+            format: date
+        - name: sort
+          in: query
+          description: "`changed` (výchozí) = podle času změny pro synchronizaci, `newest` = od nejnovějšího data aktivity"
+          schema:
+            type: string
+            enum: [changed, newest]
+            default: changed
+      responses:
+        "200":
+          description: Seznam aktivit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivitiesListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /v1/activities/{activity_id}:
+    get:
+      operationId: getActivity
+      summary: Detail aktivity
+      tags: [Activities]
+      parameters:
+        - name: activity_id
+          in: path
+          required: true
+          description: ID aktivity v Heliosu
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Detail aktivity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /v1/activity-categories:
+    get:
+      operationId: listActivityCategories
+      summary: Kategorie aktivit
+      description: Kategorie kontaktních jednání v Heliosu. Kód se posílá v `category` při `POST /v1/activities`.
+      tags: [Activities]
+      responses:
+        "200":
+          description: Seznam kategorií
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityCategoriesResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  # ──────────────────────────────────────────────
+  # Organizations
+  # ──────────────────────────────────────────────
+  /v1/organizations:
+    get:
+      operationId: listOrganizations
+      summary: Seznam organizací pro synchronizaci
+      description: |
+        Organizace z adresáře Heliosu, řazené podle času poslední změny vzestupně a podle ID.
+        Za změnu se počítá i změna spojení organizace (e-mail, telefon) a vazby na kontaktní osobu.
+        Smazání se v seznamu neprojeví.
+      tags: [Organizations]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/ChangedSince"
+        - $ref: "#/components/parameters/Role"
+      responses:
+        "200":
+          description: Seznam organizací
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationsListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+    post:
+      operationId: createOrganization
+      summary: Založení organizace
+      description: |
+        Založí organizaci v Heliosu. Číslo organizace přidělí Helios.
+
+        Když organizace se stejným IČO už existuje, vrátí `409` s jejím ID a nic nezaloží.
+        Údaje pak upravte přes `PUT /v1/organizations/{organization_id}`. Druhou organizaci se stejným IČO
+        založí `allow_duplicate: true`. Bez `is_customer` se organizace založí jako odběratel.
+      tags: [Organizations]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationCreateRequest"
+            example:
+              name: "ACME s.r.o."
+              ico: "12345678"
+              dic: "CZ12345678"
+              street: "Lidická"
+              house_number: "700"
+              street_number: "19"
+              city: "Brno"
+              zip: "60200"
+              country: "CZ"
+              email: "info@acme.cz"
+              phone: "+420 500 600 700"
+      responses:
+        "201":
+          description: Organizace založena
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationWriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Organizace se stejným IČO už existuje
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationConflictResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /v1/organizations/search:
+    get:
+      operationId: searchOrganizations
+      summary: Hledání organizací
+      description: |
+        Hledá v názvu, druhém názvu, městě a e-mailu (bez ohledu na velikost písmen a diakritiku),
+        v telefonu (bez mezer) a přesně podle IČO, DIČ a čísla organizace. Řazeno podle názvu.
+      tags: [Organizations]
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/Role"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/SearchPageSize"
+      responses:
+        "200":
+          description: Nalezené organizace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationsSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /v1/organizations/{organization_id}:
+    get:
+      operationId: getOrganization
+      summary: Detail organizace
+      description: Adresa, spojení, kontaktní osoby a otevřené pohledávky a závazky po měnách.
+      tags: [Organizations]
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+      responses:
+        "200":
+          description: Detail organizace
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+    put:
+      operationId: updateOrganization
+      summary: Úprava organizace
+      description: |
+        Změní jen pole, která v těle jsou. Chybějící pole zůstane beze změny, `null` nebo prázdný text
+        pole vymaže (kromě `name`). Prázdný e-mail, telefon, mobil nebo web spojení nemaže.
+        Neznámá pole (např. `organization_id` nebo `updated_at` z GET) se ignorují.
+        `changed: false` znamená, že poslané hodnoty už v Heliosu byly a čas změny se neposunul.
+      tags: [Organizations]
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationUpdateRequest"
+            example:
+              city: "Brno-střed"
+              email: "obchod@acme.cz"
+      responses:
+        "200":
+          description: Organizace upravena
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationUpdateResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  # ──────────────────────────────────────────────
+  # Contacts
+  # ──────────────────────────────────────────────
+  /v1/contacts:
+    get:
+      operationId: listContacts
+      summary: Seznam kontaktních osob pro synchronizaci
+      description: |
+        Kontaktní osoby řazené podle času poslední změny vzestupně a podle ID. Za změnu se počítá
+        i změna spojení osoby a vazby na organizaci.
+      tags: [Contacts]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/ChangedSince"
+        - $ref: "#/components/parameters/OrganizationIdFilter"
+      responses:
+        "200":
+          description: Seznam kontaktních osob
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactsListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+    post:
+      operationId: createContact
+      summary: Založení kontaktní osoby
+      description: |
+        Založí kontaktní osobu, s `organization_id` i s vazbou na organizaci a funkcí (`position`).
+        Když osoba se stejným e-mailem už existuje, vrátí `409` s jejím ID. Druhou osobu se stejným
+        e-mailem založí `allow_duplicate: true`.
+      tags: [Contacts]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactCreateRequest"
+            example:
+              first_name: "Jana"
+              surname: "Nováková"
+              title_before: "Ing."
+              email: "jana.novakova@acme.cz"
+              mobile: "+420 603 000 111"
+              organization_id: 2022
+              position: "jednatelka"
+      responses:
+        "201":
+          description: Kontaktní osoba založena
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactWriteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Osoba se stejným e-mailem už existuje
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactConflictResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /v1/contacts/search:
+    get:
+      operationId: searchContacts
+      summary: Hledání kontaktních osob
+      description: Hledá ve jménu, e-mailu, telefonu a v názvu organizace osoby. Řazeno podle příjmení.
+      tags: [Contacts]
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/OrganizationIdFilter"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/SearchPageSize"
+      responses:
+        "200":
+          description: Nalezené osoby
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactsSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /v1/contacts/{contact_id}:
+    get:
+      operationId: getContact
+      summary: Detail kontaktní osoby
+      tags: [Contacts]
+      parameters:
+        - $ref: "#/components/parameters/ContactId"
+      responses:
+        "200":
+          description: Detail osoby
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+    put:
+      operationId: updateContact
+      summary: Úprava kontaktní osoby
+      description: |
+        Změní jen pole, která v těle jsou, stejně jako u organizace. S `organization_id` přidá vazbu
+        na organizaci, pokud ještě není, a `position` změní funkci v této vazbě.
+      tags: [Contacts]
+      parameters:
+        - $ref: "#/components/parameters/ContactId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactUpdateRequest"
+            example:
+              organization_id: 2025
+              position: "vedoucí nákupu"
+      responses:
+        "200":
+          description: Osoba upravena
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactUpdateResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  # ──────────────────────────────────────────────
+  # Invoices
+  # ──────────────────────────────────────────────
+  /v1/invoices:
+    get:
+      operationId: listInvoices
+      summary: Seznam faktur pro synchronizaci
+      description: |
+        Faktury a dobropisy vydané i přijaté, řazené podle času poslední změny vzestupně a podle ID.
+
+        Úhradu Helios k dokladu páruje bez změny času dokladu. Čas změny proto zahrnuje i datum poslední
+        úhrady, ale jen jako datum. Kdo potřebuje stav úhrady přesně, ať navíc pravidelně načítá
+        `payment_status=unpaid`.
+      tags: [Invoices]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/ChangedSince"
+        - $ref: "#/components/parameters/Direction"
+        - $ref: "#/components/parameters/PaymentStatus"
+        - $ref: "#/components/parameters/OrganizationIdFilter"
+        - name: date_from
+          in: query
+          description: "Filtr: datum vystavení od (YYYY-MM-DD)"
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          description: "Filtr: datum vystavení do (YYYY-MM-DD)"
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Seznam faktur
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoicesListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /v1/invoices/search:
+    get:
+      operationId: searchInvoices
+      summary: Hledání faktur
+      description: |
+        Hledá v čísle dokladu, čísle dokladu dodavatele, čísle objednávky a názvu organizace
+        a přesně podle IČO. Řazeno od nejnovějšího data vystavení.
+      tags: [Invoices]
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/Direction"
+        - $ref: "#/components/parameters/PaymentStatus"
+        - $ref: "#/components/parameters/OrganizationIdFilter"
+        - name: date_from
+          in: query
+          description: "Filtr: datum vystavení od (YYYY-MM-DD)"
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          description: "Filtr: datum vystavení do (YYYY-MM-DD)"
+          schema:
+            type: string
+            format: date
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/SearchPageSize"
+      responses:
+        "200":
+          description: Nalezené faktury
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoicesSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
+
+  /v1/invoices/{invoice_id}:
+    get:
+      operationId: getInvoice
+      summary: Detail faktury
+      description: Hlavička, organizace s adresou, úhrada a položky (skladové i textové).
+      tags: [Invoices]
+      parameters:
+        - name: invoice_id
+          in: path
+          required: true
+          description: ID dokladu v Heliosu
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Detail faktury
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "501":
+          $ref: "#/components/responses/NotImplemented"
 
 # ================================================================
 # Components
@@ -1177,6 +1761,84 @@ components:
       schema:
         type: string
 
+    ChangedSince:
+      name: changed_since
+      in: query
+      description: |
+        Delta synchronizace: jen záznamy změněné od tohoto okamžiku (ISO 8601 datum nebo čas, bez zóny = čas v ČR).
+        Jako další hodnotu použijte nejvyšší `updated_at` z minulé synchronizace. Porovnává se `>=`,
+        záznamy z téže sekundy přijdou znovu. V URL kódujte `+` jako `%2B`.
+      schema:
+        type: string
+        example: "2026-12-01T08:00:00+01:00"
+
+    SearchQuery:
+      name: q
+      in: query
+      description: Hledaný text, 2 až 100 znaků. Bez `q` vrací všechny záznamy podle ostatních filtrů.
+      schema:
+        type: string
+        minLength: 2
+        maxLength: 100
+
+    SearchPageSize:
+      name: page_size
+      in: query
+      description: Počet výsledků na stránku (výchozí 20, max 50)
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 50
+
+    Role:
+      name: role
+      in: query
+      description: "Filtr: `customer` = odběratelé, `supplier` = dodavatelé"
+      schema:
+        type: string
+        enum: [customer, supplier]
+
+    OrganizationId:
+      name: organization_id
+      in: path
+      required: true
+      description: ID organizace v Heliosu (ne číslo organizace)
+      schema:
+        type: integer
+
+    OrganizationIdFilter:
+      name: organization_id
+      in: query
+      description: "Filtr: jen záznamy této organizace (ID organizace)"
+      schema:
+        type: integer
+        minimum: 1
+
+    ContactId:
+      name: contact_id
+      in: path
+      required: true
+      description: ID kontaktní osoby v Heliosu
+      schema:
+        type: integer
+
+    Direction:
+      name: direction
+      in: query
+      description: "Filtr: `issued` = vydané faktury a dobropisy (pohledávky), `received` = přijaté (závazky)"
+      schema:
+        type: string
+        enum: [issued, received]
+
+    PaymentStatus:
+      name: payment_status
+      in: query
+      description: "Filtr: `paid` = uhrazené, `unpaid` = neuhrazené včetně po splatnosti, `overdue` = neuhrazené po splatnosti"
+      schema:
+        type: string
+        enum: [paid, unpaid, overdue]
+
   # ──────────────────────────────────────────────
   # Responses (reusable errors)
   # ──────────────────────────────────────────────
@@ -1229,6 +1891,18 @@ components:
             details: "Connection timeout"
             requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
             ts: "2026-03-31T09:00:00+00:00"
+
+    NotImplemented:
+      description: Instance nemá pro endpoint nainstalovanou proceduru
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            error: not_implemented
+            message: "List invoices: this endpoint is not installed on this instance"
+            requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+            ts: "2026-12-04T09:00:00+00:00"
 
   # ──────────────────────────────────────────────
   # Schemas
@@ -1327,7 +2001,10 @@ components:
             series: { list: true }
             awards: { list: true }
             persons: { list: true, get: true }
-            activities: { create: true }
+            activities: { create: true, list: true, get: true, categories: true }
+            organizations: { list: true, search: true, get: true, create: true, update: true }
+            contacts: { list: true, search: true, get: true, create: true, update: true }
+            invoices: { list: true, search: true, get: true }
         requestId:
           type: string
         ts:
@@ -2660,6 +3337,16 @@ components:
         Payload pro založení aktivity. Celý objekt je předán do SQL procedury jako JSON string.
       required: [category, subject]
       properties:
+        organization_id:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: ID existující organizace (z `GET /v1/organizations`). Má přednost před `company` a `ico`, neexistující vrátí `400`.
+        contact_id:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: ID existující kontaktní osoby (z `GET /v1/contacts`). Má přednost před jménem a e-mailem, neexistující vrátí `400`.
         first_name:
           type: string
           nullable: true
@@ -2725,6 +3412,969 @@ components:
           type: integer
           nullable: true
           description: Číslo organizace v Heliosu, ke které je aktivita přiřazena (null = bez organizace)
+        organizationId:
+          type: integer
+          nullable: true
+          description: ID organizace, ke které je aktivita přiřazena
+        contactId:
+          type: integer
+          nullable: true
+          description: ID kontaktní osoby, ke které je aktivita přiřazena
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    # --- Společné pro CRM a faktury ---
+
+    ListEnvelope:
+      type: object
+      required: [ok, count, page, pageSize, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        count:
+          type: integer
+          description: Počet záznamů na této stránce. Plná stránka znamená, že další stránka může existovat.
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    # --- Organizations ---
+
+    OrganizationSummary:
+      type: object
+      required: [organization_id, number, name]
+      properties:
+        organization_id:
+          type: integer
+          description: ID organizace v Heliosu
+        number:
+          type: integer
+          description: Číslo organizace v Heliosu
+        name:
+          type: string
+        ico:
+          type: string
+          nullable: true
+        dic:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+          description: Kód země ISO 3166-1 alpha-2
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        is_customer:
+          type: boolean
+        is_supplier:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+
+    Organization:
+      type: object
+      required: [organization_id, number, name, is_customer, is_supplier, created_at, updated_at]
+      properties:
+        organization_id:
+          type: integer
+          description: ID organizace v Heliosu
+        number:
+          type: integer
+          description: Číslo organizace v Heliosu
+        name:
+          type: string
+        name2:
+          type: string
+          nullable: true
+          description: Druhý název
+        ico:
+          type: string
+          nullable: true
+        dic:
+          type: string
+          nullable: true
+        street:
+          type: string
+          nullable: true
+        house_number:
+          type: string
+          nullable: true
+          description: Číslo popisné
+        street_number:
+          type: string
+          nullable: true
+          description: Číslo orientační
+        city:
+          type: string
+          nullable: true
+        zip:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+          description: Kód země ISO 3166-1 alpha-2
+        email:
+          type: string
+          nullable: true
+          description: Přednastavený e-mail organizace
+        phone:
+          type: string
+          nullable: true
+        mobile:
+          type: string
+          nullable: true
+        web:
+          type: string
+          nullable: true
+        is_customer:
+          type: boolean
+          description: Odběratel
+        is_supplier:
+          type: boolean
+          description: Dodavatel
+        status:
+          type: integer
+          description: Stav organizace v Heliosu (TabCisOrg.Stav)
+        parent_id:
+          type: integer
+          nullable: true
+          description: ID nadřízené organizace
+        payment_terms_days:
+          type: integer
+          nullable: true
+          description: Lhůta splatnosti ve dnech
+        payment_method:
+          type: string
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: Nejnovější změna organizace, jejích spojení nebo vazeb na osoby
+
+    OrganizationContact:
+      type: object
+      required: [contact_id, number, is_primary]
+      properties:
+        contact_id:
+          type: integer
+        number:
+          type: integer
+        full_name:
+          type: string
+          nullable: true
+        position:
+          type: string
+          nullable: true
+          description: Funkce v organizaci
+        is_primary:
+          type: boolean
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+          description: Telefon, případně mobil
+
+    Balance:
+      type: object
+      description: Otevřené saldo v jedné měně. Kladné = k úhradě, záporné = přeplatek nebo nevyrovnaný dobropis.
+      required: [currency, receivables, receivables_overdue, payables, payables_overdue]
+      properties:
+        currency:
+          type: string
+        receivables:
+          type: number
+          description: Pohledávky z vydaných faktur a dobropisů
+        receivables_overdue:
+          type: number
+          description: Část pohledávek po splatnosti
+        payables:
+          type: number
+          description: Závazky z přijatých faktur a dobropisů
+        payables_overdue:
+          type: number
+
+    OrganizationDetail:
+      allOf:
+        - $ref: "#/components/schemas/Organization"
+        - type: object
+          required: [contacts, balances]
+          properties:
+            note:
+              type: string
+              nullable: true
+            contacts:
+              type: array
+              items:
+                $ref: "#/components/schemas/OrganizationContact"
+            balances:
+              type: array
+              items:
+                $ref: "#/components/schemas/Balance"
+
+    OrganizationFields:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        name2:
+          type: string
+          nullable: true
+          maxLength: 100
+        ico:
+          type: string
+          nullable: true
+          maxLength: 20
+          description: Mezery se odstraní
+        dic:
+          type: string
+          nullable: true
+          maxLength: 15
+        street:
+          type: string
+          nullable: true
+          maxLength: 100
+        house_number:
+          type: string
+          nullable: true
+          maxLength: 15
+        street_number:
+          type: string
+          nullable: true
+          maxLength: 15
+        city:
+          type: string
+          nullable: true
+          maxLength: 100
+        zip:
+          type: string
+          nullable: true
+          maxLength: 10
+        country:
+          type: string
+          nullable: true
+          maxLength: 3
+          description: Kód země ISO 3166-1 alpha-2, musí být v číselníku zemí Heliosu
+        email:
+          type: string
+          nullable: true
+          maxLength: 255
+        phone:
+          type: string
+          nullable: true
+          maxLength: 255
+        mobile:
+          type: string
+          nullable: true
+          maxLength: 255
+        web:
+          type: string
+          nullable: true
+          maxLength: 255
+        is_customer:
+          type: boolean
+        is_supplier:
+          type: boolean
+
+    OrganizationCreateRequest:
+      allOf:
+        - $ref: "#/components/schemas/OrganizationFields"
+        - type: object
+          required: [name]
+          properties:
+            allow_duplicate:
+              type: boolean
+              default: false
+              description: Založit i tehdy, když organizace se stejným IČO existuje
+
+    OrganizationUpdateRequest:
+      allOf:
+        - $ref: "#/components/schemas/OrganizationFields"
+      description: Aspoň jedno pole
+
+    OrganizationWriteResponse:
+      type: object
+      required: [ok, organizationId, number, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        organizationId:
+          type: integer
+        number:
+          type: integer
+          description: Číslo organizace v Heliosu
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    OrganizationUpdateResponse:
+      allOf:
+        - $ref: "#/components/schemas/OrganizationWriteResponse"
+        - type: object
+          required: [changed]
+          properties:
+            changed:
+              type: boolean
+              description: false = poslané hodnoty už v Heliosu byly
+
+    OrganizationConflictResponse:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          required: [organizationId, number]
+          properties:
+            organizationId:
+              type: integer
+              description: ID existující organizace
+            number:
+              type: integer
+
+    OrganizationsListResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [organizations]
+          properties:
+            organizations:
+              type: array
+              items:
+                $ref: "#/components/schemas/Organization"
+
+    OrganizationsSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [organizations]
+          properties:
+            organizations:
+              type: array
+              items:
+                $ref: "#/components/schemas/OrganizationSummary"
+
+    OrganizationResponse:
+      type: object
+      required: [ok, organization, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        organization:
+          $ref: "#/components/schemas/OrganizationDetail"
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    # --- Contacts ---
+
+    ContactOrganization:
+      type: object
+      required: [organization_id, number, name, is_primary]
+      properties:
+        organization_id:
+          type: integer
+        number:
+          type: integer
+        name:
+          type: string
+        position:
+          type: string
+          nullable: true
+          description: Funkce osoby v organizaci
+        is_primary:
+          type: boolean
+
+    ContactSummary:
+      type: object
+      required: [contact_id, number, organizations]
+      properties:
+        contact_id:
+          type: integer
+          description: ID kontaktní osoby v Heliosu
+        number:
+          type: integer
+          description: Číslo kontaktní osoby v Heliosu
+        full_name:
+          type: string
+          nullable: true
+          description: Celé jméno s tituly
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        mobile:
+          type: string
+          nullable: true
+        organizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContactOrganization"
+        updated_at:
+          type: string
+          format: date-time
+
+    Contact:
+      allOf:
+        - $ref: "#/components/schemas/ContactSummary"
+        - type: object
+          required: [surname, created_at, updated_at]
+          properties:
+            first_name:
+              type: string
+              nullable: true
+            surname:
+              type: string
+            title_before:
+              type: string
+              nullable: true
+            title_after:
+              type: string
+              nullable: true
+            created_at:
+              type: string
+              format: date-time
+
+    ContactDetail:
+      allOf:
+        - $ref: "#/components/schemas/Contact"
+        - type: object
+          properties:
+            note:
+              type: string
+              nullable: true
+
+    ContactFields:
+      type: object
+      properties:
+        first_name:
+          type: string
+          nullable: true
+          maxLength: 100
+        surname:
+          type: string
+          minLength: 1
+          maxLength: 100
+        title_before:
+          type: string
+          nullable: true
+          maxLength: 100
+        title_after:
+          type: string
+          nullable: true
+          maxLength: 100
+        email:
+          type: string
+          nullable: true
+          maxLength: 255
+        phone:
+          type: string
+          nullable: true
+          maxLength: 255
+        mobile:
+          type: string
+          nullable: true
+          maxLength: 255
+        organization_id:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: Organizace, ke které se osoba přiřadí (vazba se přidá, pokud ještě není)
+        position:
+          type: string
+          nullable: true
+          maxLength: 255
+          description: Funkce v organizaci, jen spolu s `organization_id`
+
+    ContactCreateRequest:
+      allOf:
+        - $ref: "#/components/schemas/ContactFields"
+        - type: object
+          required: [surname]
+          properties:
+            allow_duplicate:
+              type: boolean
+              default: false
+              description: Založit i tehdy, když osoba se stejným e-mailem existuje
+
+    ContactUpdateRequest:
+      allOf:
+        - $ref: "#/components/schemas/ContactFields"
+      description: Aspoň jedno pole
+
+    ContactWriteResponse:
+      type: object
+      required: [ok, contactId, number, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        contactId:
+          type: integer
+        number:
+          type: integer
+          description: Číslo kontaktní osoby v Heliosu
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    ContactUpdateResponse:
+      allOf:
+        - $ref: "#/components/schemas/ContactWriteResponse"
+        - type: object
+          required: [changed]
+          properties:
+            changed:
+              type: boolean
+
+    ContactConflictResponse:
+      allOf:
+        - $ref: "#/components/schemas/ErrorResponse"
+        - type: object
+          required: [contactId, number]
+          properties:
+            contactId:
+              type: integer
+              description: ID existující osoby
+            number:
+              type: integer
+
+    ContactsListResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [contacts]
+          properties:
+            contacts:
+              type: array
+              items:
+                $ref: "#/components/schemas/Contact"
+
+    ContactsSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [contacts]
+          properties:
+            contacts:
+              type: array
+              items:
+                $ref: "#/components/schemas/ContactSummary"
+
+    ContactResponse:
+      type: object
+      required: [ok, contact, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        contact:
+          $ref: "#/components/schemas/ContactDetail"
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    # --- Activities (čtení) ---
+
+    Activity:
+      type: object
+      required: [activity_id, category, subject, created_at, updated_at]
+      properties:
+        activity_id:
+          type: integer
+        number:
+          type: string
+          nullable: true
+          description: Číslo aktivity v kategorii
+        category:
+          type: string
+        category_name:
+          type: string
+          nullable: true
+        subject:
+          type: string
+        description:
+          type: string
+          nullable: true
+        type:
+          type: string
+          nullable: true
+        type_name:
+          type: string
+          nullable: true
+        status:
+          type: string
+          nullable: true
+        status_name:
+          type: string
+          nullable: true
+        date_from:
+          type: string
+          format: date-time
+          nullable: true
+        date_to:
+          type: string
+          format: date-time
+          nullable: true
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        organization_id:
+          type: integer
+          nullable: true
+        organization_number:
+          type: integer
+          nullable: true
+        organization_name:
+          type: string
+          nullable: true
+        contact_id:
+          type: integer
+          nullable: true
+        contact_name:
+          type: string
+          nullable: true
+        employee_number:
+          type: integer
+          nullable: true
+        employee_name:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ActivitiesListResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [activities]
+          properties:
+            activities:
+              type: array
+              items:
+                $ref: "#/components/schemas/Activity"
+
+    ActivityResponse:
+      type: object
+      required: [ok, activity, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        activity:
+          $ref: "#/components/schemas/Activity"
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    ActivityCategory:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+
+    ActivityCategoriesResponse:
+      type: object
+      required: [ok, activityCategories, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        activityCategories:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityCategory"
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    # --- Invoices ---
+
+    InvoiceSummary:
+      type: object
+      required: [invoice_id, number, direction, type, issue_date, currency, total_with_vat, amount_due, payment_status, days_overdue]
+      properties:
+        invoice_id:
+          type: integer
+          description: ID dokladu v Heliosu
+        number:
+          type: string
+          description: Číslo dokladu (párovací znak, zpravidla i variabilní symbol)
+        direction:
+          type: string
+          enum: [issued, received]
+        type:
+          type: string
+          enum: [invoice, credit_note]
+        supplier_invoice_number:
+          type: string
+          nullable: true
+          description: Číslo dokladu dodavatele (u přijatých faktur)
+        organization_id:
+          type: integer
+          nullable: true
+        organization_name:
+          type: string
+          nullable: true
+        issue_date:
+          type: string
+          format: date
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        currency:
+          type: string
+        total_with_vat:
+          type: number
+          description: Celkem k úhradě v měně dokladu (kladné i u dobropisu)
+        amount_due:
+          type: number
+          description: Zbývá uhradit v měně dokladu (u dobropisu vrátit). Záporné = přeplatek.
+        payment_status:
+          type: string
+          enum: [paid, unpaid, overdue]
+        days_overdue:
+          type: integer
+          description: Dní po splatnosti, 0 když není po splatnosti
+        updated_at:
+          type: string
+          format: date-time
+
+    InvoiceBase:
+      allOf:
+        - $ref: "#/components/schemas/InvoiceSummary"
+        - type: object
+          required: [series, exchange_rate, total_without_vat, total_with_vat_czk, paid_amount, created_at, updated_at]
+          properties:
+            series:
+              type: string
+              description: Řada dokladů
+            variable_symbol:
+              type: string
+              nullable: true
+            tax_date:
+              type: string
+              format: date
+              nullable: true
+              description: DUZP
+            exchange_rate:
+              type: number
+              description: Kurz na jednotku měny (1 u CZK)
+            total_without_vat:
+              type: number
+            total_with_vat_czk:
+              type: number
+              description: Celkem v Kč
+            paid_amount:
+              type: number
+              description: Uhrazeno v měně dokladu
+            last_payment_date:
+              type: string
+              format: date
+              nullable: true
+            payment_method:
+              type: string
+              nullable: true
+            order_number:
+              type: string
+              nullable: true
+              description: Navazující objednávka
+            created_at:
+              type: string
+              format: date-time
+
+    Invoice:
+      allOf:
+        - $ref: "#/components/schemas/InvoiceBase"
+        - type: object
+          properties:
+            organization_number:
+              type: integer
+              nullable: true
+            organization_ico:
+              type: string
+              nullable: true
+
+    InvoiceItem:
+      type: object
+      required: [line, type, name, quantity]
+      properties:
+        line:
+          type: integer
+        type:
+          type: string
+          enum: [product, text]
+          description: "`product` = skladová položka, `text` = textová položka"
+        product_id:
+          type: integer
+          nullable: true
+          description: ID produktu jako v `GET /v1/products/{product_id}`
+        code:
+          type: string
+          nullable: true
+          description: Registrační číslo
+        name:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+          nullable: true
+        vat_rate:
+          type: number
+          nullable: true
+        unit_price_without_vat:
+          type: number
+          nullable: true
+          description: Jednotková cena bez DPH po slevě, v měně dokladu
+        total_without_vat:
+          type: number
+          nullable: true
+        total_with_vat:
+          type: number
+          nullable: true
+
+    InvoiceOrganization:
+      type: object
+      required: [organization_id, number, name]
+      properties:
+        organization_id:
+          type: integer
+        number:
+          type: integer
+        name:
+          type: string
+        ico:
+          type: string
+          nullable: true
+        dic:
+          type: string
+          nullable: true
+          description: DIČ z dokladu, jinak z organizace
+        street:
+          type: string
+          nullable: true
+        house_number:
+          type: string
+          nullable: true
+        street_number:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+        zip:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+
+    InvoiceDetail:
+      allOf:
+        - $ref: "#/components/schemas/InvoiceBase"
+        - type: object
+          required: [items]
+          properties:
+            constant_symbol:
+              type: string
+              nullable: true
+            specific_symbol:
+              type: string
+              nullable: true
+            note:
+              type: string
+              nullable: true
+            organization:
+              allOf:
+                - $ref: "#/components/schemas/InvoiceOrganization"
+              nullable: true
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/InvoiceItem"
+
+    InvoicesListResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [invoices]
+          properties:
+            invoices:
+              type: array
+              items:
+                $ref: "#/components/schemas/Invoice"
+
+    InvoicesSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [invoices]
+          properties:
+            invoices:
+              type: array
+              items:
+                $ref: "#/components/schemas/InvoiceSummary"
+
+    InvoiceResponse:
+      type: object
+      required: [ok, invoice, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        invoice:
+          $ref: "#/components/schemas/InvoiceDetail"
         requestId:
           type: string
           format: uuid
