@@ -2,7 +2,7 @@ openapi: "3.0.3"
 
 info:
   title: Feedco API
-  version: "1.2.1"
+  version: "1.3.0"
   description: |
     **Feedco** je integrační API propojující e-commerce platformy s ERP systémem Helios iNuvio.
 
@@ -16,7 +16,19 @@ info:
 
     ## Dostupnost endpointů
 
-    Endpoint `POST /v1/orders/hash` je volitelný a zapíná se jen na vybraných instancích.
+    API má společné jádro a zákaznické moduly. Jádro (objednávky, produkty, sklad, kategorie,
+    doprava a platba, aktivity, organizace, kontaktní osoby, faktury) je na každé instanci.
+    Moduly přidávají endpointy jen tam, kde jsou zapnuté:
+
+    | Modul | Endpointy |
+    |-------|-----------|
+    | `host` | `GET /v1/series`, `/v1/editions`, `/v1/awards`, `/v1/persons`, `/v1/persons/{person_id}`, `PUT /v1/products/{product_id}/url` |
+    | `verkon` | `POST /v1/orders/hash` |
+
+    Zapnuté moduly vrací `GET /v1/me` v poli `modules`. Endpoint vypnutého modulu vrací `404`
+    s chybou `not_supported`.
+
+    Endpoint `POST /v1/orders/hash` potřebuje navíc nastavenou proceduru.
     Jestli ho vaše instance má, ukazuje `capabilities.orders.get_hash` v odpovědi `GET /v1/me`.
 
     Endpointy organizací, kontaktních osob, faktur a čtení aktivit stojí na SQL procedurách,
@@ -1990,6 +2002,13 @@ components:
             type:
               type: string
               example: basic
+        modules:
+          type: array
+          description: Zapnuté zákaznické moduly (viz Dostupnost endpointů). Prázdné pole = jen jádro.
+          items:
+            type: string
+            enum: [host, verkon]
+          example: [host]
         capabilities:
           type: object
           description: Mapa dostupných operací
