@@ -18,20 +18,11 @@ info:
 
     ## Dostupnost endpointů
 
-    API má společné jádro a zákaznické moduly. Jádro (objednávky, produkty, sklad, kategorie,
-    doprava a platba, aktivity, organizace, kontaktní osoby, faktury) je na každé instanci.
-    Moduly přidávají endpointy jen tam, kde jsou zapnuté:
-
-    | Modul | Endpointy |
-    |-------|-----------|
-    | `host` | `GET /v1/series`, `/v1/editions`, `/v1/awards`, `/v1/persons`, `/v1/persons/{person_id}`, `PUT /v1/products/{product_id}/url` |
-    | `verkon` | `POST /v1/orders/hash` |
-
-    Zapnuté moduly vrací `GET /v1/me` v poli `modules`. Endpoint vypnutého modulu vrací `404`
-    s chybou `not_supported`.
-
-    Endpoint `POST /v1/orders/hash` potřebuje navíc nastavenou proceduru.
-    Jestli ho vaše instance má, ukazuje `capabilities.orders.get_hash` v odpovědi `GET /v1/me`.
+    Jádro API (objednávky, produkty, sklad, kategorie, doprava a platba, aktivity, organizace,
+    kontaktní osoby, faktury) je na každé instanci. Některé endpointy jsou volitelná rozšíření
+    a jsou jen na instancích, kde jsou zapnutá: série, edice, ocenění, osoby, zápis URL produktu
+    a `POST /v1/orders/hash`. Kde rozšíření zapnuté není, endpoint vrací `404` s chybou `not_supported`.
+    Co vaše instance umí, ukazuje `capabilities` v odpovědi `GET /v1/me`.
 
     Endpointy organizací, kontaktních osob, faktur a čtení aktivit stojí na SQL procedurách,
     které se na instanci instalují zvlášť. Kde procedura chybí, endpoint vrací `501 not_implemented`.
@@ -2236,11 +2227,9 @@ components:
               example: basic
         modules:
           type: array
-          description: Zapnuté zákaznické moduly (viz Dostupnost endpointů). Prázdné pole = jen jádro.
+          description: Zapnutá volitelná rozšíření (viz Dostupnost endpointů). Prázdné pole = jen jádro.
           items:
             type: string
-            enum: [host, verkon]
-          example: [host]
         capabilities:
           type: object
           description: Mapa dostupných operací
