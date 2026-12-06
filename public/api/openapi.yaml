@@ -10,6 +10,8 @@ info:
     - Synchronizaci produktového katalogu (produkty, kategorie, série, edice, ocenění, osoby)
     - Příjem a správu objednávek
     - Dotazování na způsoby dopravy a platby
+    - Hledání objednávek a produktů podle textu
+    - Úpravu vzhledu tiskových formulářů Heliosu
     - Zakládání a čtení firemních aktivit (reklamace, dotazy z webových formulářů, záznamy z CRM)
     - Synchronizaci organizací a kontaktních osob s CRM (čtení, hledání, zakládání, úpravy)
     - Čtení vydaných a přijatých faktur včetně položek, salda a stavu úhrady
@@ -33,6 +35,9 @@ info:
 
     Endpointy organizací, kontaktních osob, faktur a čtení aktivit stojí na SQL procedurách,
     které se na instanci instalují zvlášť. Kde procedura chybí, endpoint vrací `501 not_implemented`.
+
+    Zvlášť se instalují i procedury tiskových formulářů (`/v1/print-forms`). Kde chybí,
+    endpoint vrací `500 internal_error`.
 
     ## Delta synchronizace (organizace, osoby, aktivity, faktury)
 
@@ -103,6 +108,8 @@ tags:
     description: Způsoby dopravy
   - name: Payment
     description: Platební metody
+  - name: PrintForms
+    description: Tiskové formuláře Heliosu, čtení definice a ukládání upravených kopií
   - name: Activities
     description: Firemní aktivity (kontaktní jednání), zakládání i čtení
   - name: Organizations
@@ -351,6 +358,51 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrdersListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/orders/search:
+    get:
+      operationId: searchOrders
+      summary: Hledání objednávek
+      description: |
+        Hledá v čísle objednávky, párovacím znaku, čísle zásilky, jménu a příjmení zákazníka
+        (v obou pořadích), firmě a e-mailu, bez ohledu na velikost písmen a diakritiku.
+        Text lze kombinovat s datem objednávky a stavem. Bez `q` vrací objednávky podle ostatních filtrů.
+        Řazeno od nejnovější objednávky.
+      tags: [Orders]
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - name: date_from
+          in: query
+          description: "Filtr: datum objednávky od (včetně), formát `YYYY-MM-DD`"
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          description: "Filtr: datum objednávky do (včetně), formát `YYYY-MM-DD`"
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          description: "Filtr: přesný kód stavu z `GET /v1/order-statuses`"
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/SearchPageSize"
+      responses:
+        "200":
+          description: Nalezené objednávky
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrdersSearchResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -620,6 +672,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductsListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/products/search:
+    get:
+      operationId: searchProducts
+      summary: Hledání produktů
+      description: |
+        Hledá v názvu, podtitulu, původním názvu a kódu produktu, v EAN a ISBN (bez pomlček a mezer)
+        a ve jménech navázaných osob (v obou pořadích), bez ohledu na velikost písmen a diakritiku.
+        Vrací zkrácený záznam produktu, plný detail dá `GET /v1/products/{product_id}`.
+        Řazeno podle názvu.
+      tags: [Products]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Hledaný text, 2 až 100 znaků
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/SearchPageSize"
+      responses:
+        "200":
+          description: Nalezené produkty
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductsSearchResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1084,6 +1171,143 @@ paths:
                 $ref: "#/components/schemas/PaymentMethodsResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  # ──────────────────────────────────────────────
+  # PrintForms
+  # ──────────────────────────────────────────────
+  /v1/print-forms:
+    get:
+      operationId: searchPrintForms
+      summary: Hledání tiskových formulářů
+      description: |
+        Hledá v názvu formuláře (bez ohledu na velikost písmen a diakritiku) nebo přesně podle ID.
+        Bez `q` vrací všechny formuláře. Řazeno podle názvu. Definici formuláře seznam neobsahuje.
+      tags: [PrintForms]
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/SearchPageSize"
+      responses:
+        "200":
+          description: Nalezené formuláře
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrintFormsSearchResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createPrintForm
+      summary: Uložení upravené kopie formuláře
+      description: |
+        Založí nový formulář jako kopii formuláře `source_form_id` s novým názvem a poslanou definicí.
+        Původní formulář se nemění. Kopii lze dál přepisovat přes
+        `PUT /v1/print-forms/{form_id}/definition`.
+
+        Definice je binární DFM formuláře (začíná znaky `TPF0`) zakódované jako base64, nejvýš 5 MB.
+        API ji jen přenáší. Čtení a úpravy obsahu formuláře dělá Feedco MCP.
+      tags: [PrintForms]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrintFormCreateRequest"
+            example:
+              source_form_id: -1234
+              name: "Faktura vydaná – nový vzhled"
+              definition: "VFBGMA..."
+      responses:
+        "201":
+          description: Kopie založena
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrintFormCreateResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Zdrojový formulář neexistuje
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/print-forms/{form_id}:
+    get:
+      operationId: getPrintForm
+      summary: Detail tiskového formuláře
+      description: Vrací údaje formuláře a jeho definici (binární DFM jako base64).
+      tags: [PrintForms]
+      parameters:
+        - $ref: "#/components/parameters/PrintFormId"
+      responses:
+        "200":
+          description: Detail formuláře
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrintFormResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /v1/print-forms/{form_id}/definition:
+    put:
+      operationId: updatePrintFormDefinition
+      summary: Přepsání definice kopie formuláře
+      description: |
+        Přepíše definici formuláře, který vznikl přes `POST /v1/print-forms` (`editable: true`).
+        Systémové formuláře a formuláře vytvořené v Heliosu přepsat nejdou, API vrátí `409`.
+        Z takového formuláře založte kopii.
+      tags: [PrintForms]
+      parameters:
+        - $ref: "#/components/parameters/PrintFormId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PrintFormDefinitionUpdateRequest"
+            example:
+              definition: "VFBGMA..."
+      responses:
+        "200":
+          description: Definice přepsána
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrintFormDefinitionUpdateResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Formulář nevznikl přes Feedco API a nejde přepsat
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+              example:
+                error: conflict
+                message: "Print form 1234 was not created through Feedco API and cannot be overwritten; create a copy instead"
+                requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                ts: "2026-12-06T09:00:00+00:00"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -1819,6 +2043,14 @@ components:
       schema:
         type: integer
 
+    PrintFormId:
+      name: form_id
+      in: path
+      required: true
+      description: ID formuláře v Heliosu. Systémové formuláře mají záporné ID.
+      schema:
+        type: integer
+
     OrganizationIdFilter:
       name: organization_id
       in: query
@@ -2013,8 +2245,8 @@ components:
           type: object
           description: Mapa dostupných operací
           example:
-            orders: { create: true, list: true, get: true, update_payment: true, update_status: true, get_hash: false }
-            products: { list: true, get: true, update_url: true }
+            orders: { create: true, list: true, search: true, get: true, update_payment: true, update_status: true, get_hash: false }
+            products: { list: true, search: true, get: true, update_url: true }
             stock: { list: true, get: true }
             categories: { list: true }
             series: { list: true }
@@ -2478,6 +2710,75 @@ components:
           type: string
           format: date-time
 
+    OrderSearchItem:
+      type: object
+      description: Objednávka ve výsledku hledání
+      properties:
+        order_id:
+          type: integer
+          description: ID objednávky pro `GET /v1/orders/{order_id}`
+        order_number:
+          type: string
+          description: Číslo objednávky
+          example: "ORD-451"
+        code:
+          type: string
+          nullable: true
+          description: Párovací znak v Heliosu
+        order_date:
+          type: string
+          format: date-time
+          description: Datum objednávky
+        status:
+          type: string
+          nullable: true
+          description: "Stav objednávky (kód z GET /v1/order-statuses)"
+          example: "030"
+        error:
+          type: string
+          nullable: true
+          description: Text chyby zpracování
+        total_with_vat:
+          type: number
+          nullable: true
+          description: Celková cena s DPH
+        currency:
+          type: string
+          nullable: true
+          example: "CZK"
+        customer_name:
+          type: string
+          nullable: true
+          description: Jméno a příjmení zákazníka
+          example: "Jan Novák"
+        customer_company:
+          type: string
+          nullable: true
+          description: Firma zákazníka
+        customer_email:
+          type: string
+          nullable: true
+          description: E-mail zákazníka
+        tracking_number:
+          type: string
+          nullable: true
+          description: Číslo zásilky
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    OrdersSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [orders]
+          properties:
+            orders:
+              type: array
+              items:
+                $ref: "#/components/schemas/OrderSearchItem"
+
     OrderStatus:
       type: object
       properties:
@@ -2910,6 +3211,80 @@ components:
           type: string
           format: date-time
 
+    ProductSearchItem:
+      type: object
+      description: Produkt ve výsledku hledání (zkrácený záznam)
+      properties:
+        product_id:
+          type: integer
+          description: ID produktu
+          example: 757
+        code:
+          type: string
+          description: Kód produktu (SKU)
+          example: "100000011"
+        name:
+          type: string
+          description: Název produktu
+        subtitle:
+          type: string
+          nullable: true
+          description: Podtitul
+        product_type:
+          type: string
+          nullable: true
+          description: Typ produktu, např. „Vázaná", „Brožovaná", „E-kniha"
+        ean:
+          type: string
+          nullable: true
+        isbn:
+          type: string
+          nullable: true
+        price:
+          type: number
+          nullable: true
+          description: Cena, stejné pole jako v `GET /v1/products`
+        vat_rate:
+          type: number
+          nullable: true
+          description: Sazba DPH (%)
+        active:
+          type: boolean
+          nullable: true
+          description: Produkt je aktivní
+        persons:
+          type: array
+          nullable: true
+          description: Osoby navázané na produkt, stejný tvar jako v `GET /v1/products`
+          items:
+            type: object
+            properties:
+              person_id:
+                type: integer
+              role:
+                type: string
+              name:
+                type: string
+                nullable: true
+              surname:
+                type: string
+                nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ProductsSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [products]
+          properties:
+            products:
+              type: array
+              items:
+                $ref: "#/components/schemas/ProductSearchItem"
+
     # --- Stock ---
 
     Stock:
@@ -3341,6 +3716,142 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PaymentMethod"
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    # --- PrintForms ---
+
+    PrintFormSummary:
+      type: object
+      required: [form_id, name]
+      properties:
+        form_id:
+          type: integer
+          description: ID formuláře v Heliosu. Systémové formuláře mají záporné ID.
+          example: -1234
+        name:
+          type: string
+          description: Název formuláře
+          example: "Faktura vydaná"
+        group_id:
+          type: integer
+          nullable: true
+          description: Skupina formulářů v Heliosu (přehled, ke kterému formulář patří)
+        size:
+          type: integer
+          nullable: true
+          description: Velikost definice v bajtech
+        system:
+          type: boolean
+          description: Systémový formulář dodaný s Heliosem
+        editable:
+          type: boolean
+          description: Formulář vznikl přes Feedco API a jeho definici lze přepsat
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    PrintForm:
+      allOf:
+        - $ref: "#/components/schemas/PrintFormSummary"
+        - type: object
+          properties:
+            definition:
+              type: string
+              format: byte
+              nullable: true
+              description: Definice formuláře, binární DFM zakódované jako base64
+
+    PrintFormsSearchResponse:
+      allOf:
+        - $ref: "#/components/schemas/ListEnvelope"
+        - type: object
+          required: [printForms]
+          properties:
+            printForms:
+              type: array
+              items:
+                $ref: "#/components/schemas/PrintFormSummary"
+
+    PrintFormResponse:
+      type: object
+      required: [ok, printForm, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        printForm:
+          $ref: "#/components/schemas/PrintForm"
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    PrintFormCreateRequest:
+      type: object
+      required: [source_form_id, name, definition]
+      properties:
+        source_form_id:
+          type: integer
+          description: ID formuláře, ze kterého kopie vzniká
+        name:
+          type: string
+          maxLength: 100
+          description: Název nového formuláře
+        definition:
+          type: string
+          format: byte
+          description: Binární DFM (začíná `TPF0`) jako base64, nejvýš 5 MB
+
+    PrintFormCreateResponse:
+      type: object
+      required: [ok, formId, sourceFormId, name, size, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        formId:
+          type: integer
+          description: ID nového formuláře
+        sourceFormId:
+          type: integer
+        name:
+          type: string
+        size:
+          type: integer
+          description: Velikost uložené definice v bajtech
+        requestId:
+          type: string
+          format: uuid
+        ts:
+          type: string
+          format: date-time
+
+    PrintFormDefinitionUpdateRequest:
+      type: object
+      required: [definition]
+      properties:
+        definition:
+          type: string
+          format: byte
+          description: Binární DFM (začíná `TPF0`) jako base64, nejvýš 5 MB
+
+    PrintFormDefinitionUpdateResponse:
+      type: object
+      required: [ok, formId, size, requestId, ts]
+      properties:
+        ok:
+          type: boolean
+        formId:
+          type: integer
+        size:
+          type: integer
+          description: Velikost uložené definice v bajtech
         requestId:
           type: string
           format: uuid
