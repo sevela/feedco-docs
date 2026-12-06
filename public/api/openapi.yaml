@@ -2,12 +2,12 @@ openapi: "3.0.3"
 
 info:
   title: Feedco API
-  version: "1.3.0"
+  version: "1.3.1"
   description: |
     **Feedco** je integrační API propojující e-commerce platformy s ERP systémem Helios iNuvio.
 
     API umožňuje:
-    - Synchronizaci produktového katalogu (produkty, kategorie, série, edice, ocenění, osoby)
+    - Synchronizaci produktového katalogu (produkty, kategorie)
     - Příjem a správu objednávek
     - Dotazování na způsoby dopravy a platby
     - Hledání objednávek a produktů podle textu
@@ -19,10 +19,12 @@ info:
     ## Dostupnost endpointů
 
     Jádro API (objednávky, produkty, sklad, kategorie, doprava a platba, aktivity, organizace,
-    kontaktní osoby, faktury) je na každé instanci. Některé endpointy jsou volitelná rozšíření
-    a jsou jen na instancích, kde jsou zapnutá: série, edice, ocenění, osoby, zápis URL produktu
-    a `POST /v1/orders/hash`. Kde rozšíření zapnuté není, endpoint vrací `404` s chybou `not_supported`.
-    Co vaše instance umí, ukazuje `capabilities` v odpovědi `GET /v1/me`.
+    kontaktní osoby, faktury) je na každé instanci. Co vaše instance umí, ukazuje `capabilities`
+    v odpovědi `GET /v1/me`.
+
+    Instance může mít navíc vlastní rozšíření. Dokumentaci přesně pro svou instanci, včetně
+    rozšíření a ve verzi, která na ní běží, zobrazíte po přihlášení na adrese `/docs` své instance.
+    Strojově čitelnou podobu vrací `GET /v1/openapi.yaml`.
 
     Endpointy organizací, kontaktních osob, faktur a čtení aktivit stojí na SQL procedurách,
     které se na instanci instalují zvlášť. Kde procedura chybí, endpoint vrací `501 not_implemented`.
@@ -87,14 +89,6 @@ tags:
     description: Skladovost (oddělený delta-sync endpoint)
   - name: Categories
     description: Kategorie produktů
-  - name: Series
-    description: Série (příběhová / tematická návaznost)
-  - name: Editions
-    description: Edice (řada knih se společným vizuálním stylem)
-  - name: Awards
-    description: Ocenění produktů a osob
-  - name: Persons
-    description: Osoby (autoři, překladatelé, ilustrátoři, …)
   - name: Shipping
     description: Způsoby dopravy
   - name: Payment
@@ -180,6 +174,24 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /v1/openapi.yaml:
+    get:
+      operationId: getOpenApi
+      summary: Dokumentace této instance (OpenAPI)
+      description: |
+        Vrací tento popis API ve formátu OpenAPI 3.0 pro verzi, která na instanci běží,
+        včetně rozšíření, která má instance zapnutá. Čitelnou podobu zobrazí stránka `/docs`.
+      tags: [Auth]
+      responses:
+        "200":
+          description: Dokument OpenAPI
+          content:
+            application/yaml:
+              schema:
+                type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -573,58 +585,6 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
-  /v1/orders/hash:
-    post:
-      operationId: getOrderHash
-      summary: Hash objednávky podle e-mailu a čísla
-      description: |
-        **Volitelný endpoint.** Je aktivní jen na instancích, kde je zapnutý. Na ostatních vrací `404`
-        s chybou `not_supported`; dostupnost ukazuje `capabilities.orders.get_hash` v `GET /v1/me`.
-
-        Dohledá objednávku podle e-mailu zákazníka a čísla objednávky a vrátí její SHA2-256 hash.
-        E-shop ho použije jako token do odkazu, např. na stav objednávky bez přihlášení.
-        Hash se vrátí jen při shodě e-mailu i čísla, samotné číslo objednávky k jeho získání nestačí.
-      tags: [Orders]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/OrderHashRequest"
-            example:
-              email: "zakaznik@example.cz"
-              order_number: "2026001234"
-      responses:
-        "200":
-          description: Hash objednávky
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OrderHashResponse"
-              example:
-                ok: true
-                orderNumber: "2026001234"
-                hash: "9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08"
-                requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-                ts: "2026-03-31T09:10:00+00:00"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: Objednávka pro danou kombinaci e-mailu a čísla nenalezena, nebo endpoint na instanci není zapnutý (`not_supported`)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-              example:
-                error: not_found
-                message: "Order not found for given email and order_number"
-                requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-                ts: "2026-03-31T09:10:00+00:00"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
   # ──────────────────────────────────────────────
   # Products
   # ──────────────────────────────────────────────
@@ -736,64 +696,6 @@ paths:
                   ts:
                     type: string
                     format: date-time
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  /v1/products/{product_id}/url:
-    put:
-      operationId: updateProductUrl
-      summary: Zápis URL produktu na e-shopu
-      description: |
-        Zapíše aktuální adresu produktu na e-shopu na kmenovou kartu v Helios Inuvio.
-        E-shop endpoint volá, když produkt publikuje nebo mu změní adresu.
-
-        `url` musí být absolutní adresa začínající `http://` nebo `https://`, max. 255 znaků.
-        `null` nebo prázdný řetězec adresu z karty smaže.
-      tags: [Products]
-      parameters:
-        - name: product_id
-          in: path
-          required: true
-          description: ID produktu (stejné jako `product_id` v GET /v1/products)
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ProductUrlUpdateRequest"
-            example:
-              url: "https://www.example.cz/kniha/nazev-knihy"
-      responses:
-        "200":
-          description: URL produktu zapsána
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductUrlUpdateResponse"
-              example:
-                ok: true
-                productId: 1234
-                url: "https://www.example.cz/kniha/nazev-knihy"
-                previousUrl: "https://www.example.cz/kniha/stary-nazev"
-                requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-                ts: "2026-10-20T09:10:00+00:00"
-        "400":
-          description: Chybí `url`, není to řetězec, nezačíná `http://`/`https://`, nebo je delší než 255 znaků
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-              example:
-                error: bad_request
-                message: "'url' must start with http:// or https://"
-                requestId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-                ts: "2026-10-20T09:10:00+00:00"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -925,204 +827,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  # ──────────────────────────────────────────────
-  # Series
-  # ──────────────────────────────────────────────
-  /v1/series:
-    get:
-      operationId: listSeries
-      summary: Seznam sérií
-      description: Vrací stránkovaný seznam sérií. Edice mají samostatný endpoint `GET /v1/editions`.
-      tags: [Series]
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - name: page_size
-          in: query
-          description: Počet záznamů na stránku (výchozí 200, max 1000)
-          schema:
-            type: integer
-            default: 200
-            maximum: 1000
-        - name: changed_since
-          in: query
-          description: "Delta sync: pouze série změněné od tohoto okamžiku"
-          schema:
-            type: string
-            format: date-time
-      responses:
-        "200":
-          description: Seznam sérií
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SeriesListResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  # ──────────────────────────────────────────────
-  # Editions
-  # ──────────────────────────────────────────────
-  /v1/editions:
-    get:
-      operationId: listEditions
-      summary: Seznam edic
-      description: Vrací stránkovaný seznam edic (řady knih se společným vizuálním stylem).
-      tags: [Editions]
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - name: page_size
-          in: query
-          description: Počet záznamů na stránku (výchozí 200, max 1000)
-          schema:
-            type: integer
-            default: 200
-            maximum: 1000
-        - name: changed_since
-          in: query
-          description: "Delta sync: pouze edice změněné od tohoto okamžiku"
-          schema:
-            type: string
-            format: date-time
-      responses:
-        "200":
-          description: Seznam edic
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EditionsListResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  # ──────────────────────────────────────────────
-  # Awards
-  # ──────────────────────────────────────────────
-  /v1/awards:
-    get:
-      operationId: listAwards
-      summary: Seznam ocenění
-      description: |
-        Vrací stránkovaný seznam ocenění s vazbami na produkty a osoby.
-        Vnořené pole `products` a `persons` obsahují navázané entity.
-      tags: [Awards]
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - name: page_size
-          in: query
-          description: Počet záznamů na stránku (výchozí 200, max 1000)
-          schema:
-            type: integer
-            default: 200
-            maximum: 1000
-        - name: changed_since
-          in: query
-          description: "Delta sync: pouze ocenění změněná od tohoto okamžiku"
-          schema:
-            type: string
-            format: date-time
-      responses:
-        "200":
-          description: Seznam ocenění
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AwardsListResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  # ──────────────────────────────────────────────
-  # Persons
-  # ──────────────────────────────────────────────
-  /v1/persons:
-    get:
-      operationId: listPersons
-      summary: Seznam osob
-      description: |
-        Vrací stránkovaný seznam osob (autoři, editoři, překladatelé,
-        ilustrátoři, fotografové, výtvarný doprovod) s medailonky.
-
-        Role osoby u konkrétního produktu je atributem **vazby**
-        a najdete ji v `products[].persons[].role`, ne přímo na osobě –
-        jedna osoba může u různých produktů figurovat v různých rolích.
-      tags: [Persons]
-      parameters:
-        - $ref: "#/components/parameters/Page"
-        - name: page_size
-          in: query
-          description: Počet záznamů na stránku (výchozí 200, max 1000)
-          schema:
-            type: integer
-            default: 200
-            maximum: 1000
-        - name: changed_since
-          in: query
-          description: "Delta sync: pouze osoby změněné od tohoto okamžiku"
-          schema:
-            type: string
-            format: date-time
-      responses:
-        "200":
-          description: Seznam osob
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PersonsListResponse"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalError"
-
-  /v1/persons/{person_id}:
-    get:
-      operationId: getPerson
-      summary: Detail osoby
-      description: Vrací detail jedné osoby (medailonek).
-      tags: [Persons]
-      parameters:
-        - name: person_id
-          in: path
-          required: true
-          description: ID osoby
-          schema:
-            type: integer
-      responses:
-        "200":
-          description: Detail osoby
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  ok:
-                    type: boolean
-                    example: true
-                  person:
-                    $ref: "#/components/schemas/Person"
-                  requestId:
-                    type: string
-                  ts:
-                    type: string
-                    format: date-time
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -2225,26 +1929,19 @@ components:
             type:
               type: string
               example: basic
-        modules:
-          type: array
-          description: Zapnutá volitelná rozšíření (viz Dostupnost endpointů). Prázdné pole = jen jádro.
-          items:
-            type: string
         capabilities:
           type: object
           description: Mapa dostupných operací
           example:
-            orders: { create: true, list: true, search: true, get: true, update_payment: true, update_status: true, get_hash: false }
-            products: { list: true, search: true, get: true, update_url: true }
+            orders: { create: true, list: true, search: true, get: true, update_payment: true, update_status: true }
+            products: { list: true, search: true, get: true }
             stock: { list: true, get: true }
             categories: { list: true }
-            series: { list: true }
-            awards: { list: true }
-            persons: { list: true, get: true }
             activities: { create: true, list: true, get: true, categories: true }
             organizations: { list: true, search: true, get: true, create: true, update: true }
             contacts: { list: true, search: true, get: true, create: true, update: true }
             invoices: { list: true, search: true, get: true }
+            print_forms: { search: true, get: true, create: true, update: true }
         requestId:
           type: string
         ts:
@@ -2869,73 +2566,6 @@ components:
           type: string
           format: date-time
 
-    ProductUrlUpdateRequest:
-      type: object
-      required: [url]
-      properties:
-        url:
-          type: string
-          nullable: true
-          maxLength: 255
-          description: Absolutní adresa produktu na e-shopu; `null` nebo prázdný řetězec adresu smaže
-          example: "https://www.example.cz/kniha/nazev-knihy"
-
-    ProductUrlUpdateResponse:
-      type: object
-      required: [ok, productId, url, previousUrl, requestId, ts]
-      properties:
-        ok:
-          type: boolean
-        productId:
-          type: integer
-        url:
-          type: string
-          nullable: true
-          description: Nově zapsaná adresa
-        previousUrl:
-          type: string
-          nullable: true
-          description: Adresa před změnou
-        requestId:
-          type: string
-          format: uuid
-        ts:
-          type: string
-          format: date-time
-
-    OrderHashRequest:
-      type: object
-      required: [email, order_number]
-      properties:
-        email:
-          type: string
-          description: E-mail kontaktní osoby na objednávce
-          example: "zakaznik@example.cz"
-        order_number:
-          type: string
-          description: Číslo objednávky (párovací znak nebo číslo objednávky e-shopu)
-          example: "2026001234"
-
-    OrderHashResponse:
-      type: object
-      required: [ok, orderNumber, hash, requestId, ts]
-      properties:
-        ok:
-          type: boolean
-        orderNumber:
-          type: string
-          example: "2026001234"
-        hash:
-          type: string
-          description: SHA2-256 hash objednávky (hex)
-          example: "9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08"
-        requestId:
-          type: string
-          format: uuid
-        ts:
-          type: string
-          format: date-time
-
     # --- Products ---
 
     Product:
@@ -3104,8 +2734,7 @@ components:
           description: |
             Osoby navázané na produkt s konkrétní rolí. Stejná osoba
             může u jiného produktu figurovat v jiné roli – `role` patří
-            **vazbě**, ne osobě. Detail osoby (medailonek) lze dotáhnout
-            přes `GET /v1/persons/{person_id}`.
+            **vazbě**, ne osobě.
           items:
             type: object
             required: [person_id, role]
@@ -3370,269 +2999,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Category"
-        count:
-          type: integer
-        requestId:
-          type: string
-          format: uuid
-        ts:
-          type: string
-          format: date-time
-
-    # --- Series ---
-
-    Series:
-      type: object
-      properties:
-        series_id:
-          type: integer
-          description: ID série
-          example: 19
-        name:
-          type: string
-          description: Název série
-          example: "Česká knižnice"
-        description:
-          type: string
-          nullable: true
-          description: Popis série (HTML)
-        active:
-          type: boolean
-        updated_at:
-          type: string
-          format: date-time
-
-    SeriesListResponse:
-      type: object
-      required: [ok, series, count, requestId, ts]
-      properties:
-        ok:
-          type: boolean
-        series:
-          type: array
-          items:
-            $ref: "#/components/schemas/Series"
-        count:
-          type: integer
-        requestId:
-          type: string
-          format: uuid
-        ts:
-          type: string
-          format: date-time
-
-    # --- Editions ---
-
-    Edition:
-      type: object
-      properties:
-        edition_id:
-          type: integer
-          description: ID edice
-          example: 5
-        name:
-          type: string
-          description: Název edice
-          example: "Modrá knihovna"
-        description:
-          type: string
-          nullable: true
-          description: Popis edice
-        active:
-          type: boolean
-        updated_at:
-          type: string
-          format: date-time
-
-    EditionsListResponse:
-      type: object
-      required: [ok, editions, count, requestId, ts]
-      properties:
-        ok:
-          type: boolean
-        editions:
-          type: array
-          items:
-            $ref: "#/components/schemas/Edition"
-        count:
-          type: integer
-        requestId:
-          type: string
-          format: uuid
-        ts:
-          type: string
-          format: date-time
-
-    # --- Awards ---
-
-    Award:
-      type: object
-      properties:
-        award_id:
-          type: integer
-          description: ID ocenění
-          example: 42
-        award_name:
-          type: string
-          description: Název ceny
-          example: "Magnesia Litera"
-        category:
-          type: string
-          nullable: true
-          description: Kategorie ocenění
-          example: "Próza"
-        year:
-          type: integer
-          description: Rok udělení
-          example: 2024
-        note:
-          type: string
-          nullable: true
-          description: Poznámka
-        standing:
-          type: string
-          nullable: true
-          description: Umístění (Nominace, Vítěz, ...)
-          example: "Nominace"
-        order_by:
-          type: integer
-          description: Pořadí pro řazení
-        updated_at:
-          type: string
-          format: date-time
-          description: Datum poslední změny
-        products:
-          type: array
-          description: Navázané produkty
-          items:
-            type: object
-            properties:
-              product_id:
-                type: integer
-                description: ID produktu
-                example: 757
-              name:
-                type: string
-                description: Název produktu
-                example: "Nezaručené pověsti"
-        persons:
-          type: array
-          description: Navázané osoby
-          items:
-            type: object
-            properties:
-              person_id:
-                type: integer
-                description: ID osoby
-                example: 123
-              full_name:
-                type: string
-                description: Celé jméno s tituly
-                example: "Novák Jan, Mgr."
-
-    AwardsListResponse:
-      type: object
-      required: [ok, awards, count, requestId, ts]
-      properties:
-        ok:
-          type: boolean
-        awards:
-          type: array
-          items:
-            $ref: "#/components/schemas/Award"
-        count:
-          type: integer
-        requestId:
-          type: string
-          format: uuid
-        ts:
-          type: string
-          format: date-time
-
-    # --- Persons ---
-
-    Person:
-      type: object
-      description: Osoba (autor / překladatel / ilustrátor / …)
-      properties:
-        person_id:
-          type: integer
-          description: ID osoby
-          example: 123
-        name:
-          type: string
-          nullable: true
-          description: Křestní jméno
-          example: "Jan"
-        surname:
-          type: string
-          nullable: true
-          description: Příjmení
-          example: "Novák"
-        bio_short:
-          type: string
-          nullable: true
-          description: Krátký medailonek (HTML)
-        bio_long:
-          type: string
-          nullable: true
-          description: Dlouhý medailonek (HTML)
-        photo_url:
-          type: string
-          nullable: true
-          description: |
-            Fotka osoby – cesta k souboru v Heliosis úložišti
-            (z `TabDokumStrom.NazevUrovne = 'Fotografie tvůrců'`). UNC cesta.
-          example: "\\\\Heliosis\\XML_WEB\\persons\\123\\photo.jpg"
-        photo_copyright:
-          type: string
-          nullable: true
-          description: Copyright / autor fotky (`TabDokumenty_EXT._Feedco_Copyright`)
-          example: "© Foto: Jana Nováková, 2024"
-        documents:
-          type: array
-          nullable: true
-          description: |
-            Soubory a odkazy k osobě – ke stažení, ohlasy, články, rozhovory
-            (z `TabDokumStrom.NazevUrovne IN ('Ke stažení', 'Ohlasy, články, rozhovory')`).
-          items:
-            type: object
-            properties:
-              url:
-                type: string
-                description: Cesta k souboru (UNC)
-              type:
-                type: string
-                description: Typ dokumentu (název úrovně dokumentového stromu)
-                example: "Ohlasy, články, rozhovory"
-              description:
-                type: string
-                nullable: true
-                description: Popis dokumentu
-        roles:
-          type: string
-          nullable: true
-          description: |
-            Souhrn rolí, ve kterých osoba figuruje napříč všemi produkty – čárkou oddělený
-            seznam kódů z pevného číselníku (`author`, `editor`, `translator`, `illustrator`,
-            `photographer`, `artistic_contributor`). Role u konkrétního produktu najdete
-            v `products[].persons[].role`.
-          example: "author, translator"
-        updated_at:
-          type: string
-          format: date-time
-          description: Datum poslední změny
-
-    PersonsListResponse:
-      type: object
-      required: [ok, persons, count, requestId, ts]
-      properties:
-        ok:
-          type: boolean
-        persons:
-          type: array
-          items:
-            $ref: "#/components/schemas/Person"
         count:
           type: integer
         requestId:
@@ -4900,3 +4266,4 @@ components:
         ts:
           type: string
           format: date-time
+
