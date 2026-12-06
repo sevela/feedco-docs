@@ -1,6 +1,6 @@
-# Feedco API – Dokumentace (Swagger UI)
+# Feedco API – Dokumentace
 
-Statický hosting API dokumentace pomocí Swagger UI a Nginx.
+Statický hosting API dokumentace pomocí prohlížeče dokumentace Scalar a Nginx.
 Žádný build step, žádný backend – jen HTML + YAML.
 
 ## Struktura
@@ -8,7 +8,7 @@ Statický hosting API dokumentace pomocí Swagger UI a Nginx.
 ```
 feedco-docs/
 ├── public/
-│   ├── index.html       # Swagger UI
+│   ├── index.html       # stránka s prohlížečem Scalar
 │   └── openapi.yaml     # OpenAPI 3.0.3 spec (udržuj ručně)
 ├── nginx.conf           # Nginx konfigurace
 ├── Dockerfile
