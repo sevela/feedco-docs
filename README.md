@@ -8,13 +8,20 @@ Statický hosting API dokumentace pomocí prohlížeče dokumentace Scalar a Ngi
 ```
 feedco-docs/
 ├── public/
-│   ├── index.html       # stránka s prohlížečem Scalar
-│   └── openapi.yaml     # OpenAPI 3.0.3 spec (udržuj ručně)
-├── nginx.conf           # Nginx konfigurace
+│   ├── index.html           # přesměrování na /api/
+│   ├── api/index.html       # prohlížeč Scalar
+│   ├── api/openapi.yaml     # OpenAPI spec, generuje se z repa feedco (feedco_api.apidocs)
+│   ├── mcp/index.html       # dokumentace Feedco MCP, psaná ručně podle mcp-server/README.md v repu feedco
+│   ├── assets/              # logo (kopie z feedco-web/brand/logos)
+│   └── favicon.svg
+├── nginx.conf               # Nginx konfigurace
 ├── Dockerfile
 ├── docker-compose.yml
 └── README.md
 ```
+
+Veřejný web docs.feedco.cz nasazuje GitHub Pages při push do `main` (složka `public`).
+Když v MCP serveru přibude nebo se změní nástroj, uprav tabulky v `public/mcp/index.html`.
 
 ## Lokální spuštění
 

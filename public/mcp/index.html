@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Feedco MCP – dokumentace</title>
+<meta name="description" content="Jak připojit AI asistenta k datům z Heliosu Inuvio přes Feedco MCP: připojení, přehled nástrojů a ukázkové dotazy.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --page: #F3F6F7; --surface: #FFFFFF; --surface-alt: #EAF0F3; --border: #CDD9DF;
+    --text: #172B38; --muted: #526774; --brand: #4A7A1C; --accent: #86BF3A; --tint: #EAF3DD;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 16px/1.65 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  a { color: var(--brand); text-underline-offset: 3px; }
+  .wrap { max-width: 1184px; margin: 0 auto; padding: 0 32px; }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); }
+  header .wrap { min-height: 82px; display: flex; align-items: center; gap: 26px; }
+  header img { display: block; width: 142px; height: auto; }
+  header nav { margin-left: auto; display: flex; gap: 25px; font-size: 14px; font-weight: 600; }
+  header nav a { color: var(--muted); text-decoration: none; }
+  header nav a:hover, header nav a[aria-current] { color: var(--text); }
+  .layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 56px; padding-top: 56px; padding-bottom: 84px; }
+  .toc { position: sticky; top: 32px; align-self: start; font-size: 14px; }
+  .toc p { margin: 0 0 12px; font-weight: 700; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--brand); }
+  .toc a { display: block; padding: 5px 0; color: var(--muted); text-decoration: none; }
+  .toc a:hover { color: var(--text); }
+  main { max-width: 820px; }
+  .eyebrow { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; font-weight: 700; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--brand); }
+  .eyebrow::before { content: ""; width: 30px; height: 2px; background: var(--accent); }
+  h1 { margin: 0 0 16px; font-size: 44px; line-height: 1.1; font-weight: 650; letter-spacing: -.02em; }
+  h2 { margin: 64px 0 16px; font-size: 28px; line-height: 1.2; font-weight: 650; letter-spacing: -.01em; scroll-margin-top: 24px; }
+  h3 { margin: 32px 0 10px; font-size: 18px; font-weight: 650; }
+  p, ul, ol { margin: 0 0 16px; }
+  .lead { font-size: 18px; color: var(--muted); }
+  li { margin-bottom: 6px; }
+  code { font: 14px/1.5 Consolas, "Cascadia Mono", monospace; background: var(--surface-alt); padding: 2px 6px; border-radius: 5px; }
+  pre { margin: 0 0 16px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  .table { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin: 0 0 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 11px 16px; border-bottom: 1px solid var(--border); }
+  th { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface-alt); }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { white-space: nowrap; }
+  .note { padding: 14px 18px; background: var(--tint); border-radius: 14px; }
+  .examples { list-style: none; padding: 0; display: grid; gap: 10px; }
+  .examples li { margin: 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+  footer { background: var(--text); color: #C9D5DC; font-size: 14px; }
+  footer .wrap { padding-top: 36px; padding-bottom: 36px; display: flex; flex-wrap: wrap; gap: 12px 32px; }
+  footer a { color: #EDF3F6; }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; gap: 32px; padding-top: 40px; }
+    .toc { position: static; }
+    h1 { font-size: 34px; }
+    .wrap { padding: 0 20px; }
+    header .wrap { flex-wrap: wrap; gap: 8px 16px; padding-top: 14px; padding-bottom: 14px; }
+    header img { width: 118px; }
+    header nav { gap: 16px; white-space: nowrap; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a href="https://feedco.cz/" aria-label="feedco.cz"><img src="/assets/feedco-light.svg" alt="Feedco" width="142" height="29"></a>
+    <nav aria-label="Dokumentace">
+      <a href="/api/">Feedco API</a>
+      <a href="/mcp/" aria-current="page">Feedco MCP</a>
+      <a href="https://feedco.cz/#kontakt">Kontakt</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap layout">
+  <aside class="toc" aria-label="Obsah">
+    <p>Na této stránce</p>
+    <a href="#jak-funguje">Jak to funguje</a>
+    <a href="#pripojeni">Připojení</a>
+    <a href="#nastroje">Přehled nástrojů</a>
+    <a href="#formulare">Tiskové formuláře</a>
+    <a href="#dotazy">Ukázkové dotazy</a>
+    <a href="#data">Co odchází k modelu</a>
+    <a href="#omezeni">Omezení</a>
+  </aside>
+
+  <main>
+    <p class="eyebrow">Dokumentace</p>
+    <h1>Feedco MCP</h1>
+    <p class="lead">Feedco MCP připojí AI asistenta k datům z Heliosu Inuvio. V chatu se zeptáte na objednávku, fakturu nebo stav skladu a asistent si odpověď dohledá přímo ve vašem Heliosu.</p>
+    <p>MCP (Model Context Protocol) je otevřený standard, kterým se AI asistenti připojují k firemním systémům. Feedco MCP funguje s Claudem i s dalšími klienty, které standard podporují.</p>
+
+    <h2 id="jak-funguje">Jak to funguje</h2>
+    <pre><code>AI asistent  ──HTTPS──▶  Feedco MCP  ──▶  Feedco API  ──▶  Helios Inuvio</code></pre>
+    <p>Feedco MCP běží na vašem serveru vedle <a href="/api/">Feedco API</a> a nemá vlastní přístup do databáze. Každý dotaz asistenta je jedno volání Feedco API, takže pro něj platí stejná pravidla a stejné logování jako pro ostatní integrace.</p>
+    <p>Asistent nedostane celou databázi. Pro každou otázku si vyžádá jen to, co k odpovědi potřebuje, například jednu objednávku nebo seznam faktur po splatnosti.</p>
+
+    <h2 id="pripojeni">Připojení</h2>
+    <p>Při nasazení od nás dostanete dvě věci: adresu serveru ve tvaru <code>https://vase-adresa/mcp</code> a přístupový klíč.</p>
+
+    <h3>Claude</h3>
+    <ol>
+      <li>Otevřete Nastavení a v něm Konektory.</li>
+      <li>Přidejte vlastní konektor a jako adresu zadejte adresu serveru.</li>
+      <li>Do hlaviček požadavku přidejte <code>authorization</code> s hodnotou <code>Bearer váš-klíč</code>. Slovo <code>Bearer</code> je součást hodnoty.</li>
+      <li>Konektor zapněte v konverzaci a zeptejte se třeba na poslední objednávky.</li>
+    </ol>
+    <p>V týmovém nebo firemním tarifu přidává konektor správce a ostatní si ho jen zapnou.</p>
+
+    <h3>Jiní klienti</h3>
+    <p>Jakýkoli klient MCP, který se umí připojit ke vzdálenému serveru přes HTTPS a poslat vlastní hlavičku. Klíč jde poslat dvěma způsoby:</p>
+    <pre><code>authorization: Bearer váš-klíč
+x-api-key: váš-klíč</code></pre>
+
+    <p class="note">Klíč je jeden pro celý konektor a sdílí ho všichni jeho uživatelé. Zacházejte s ním jako s heslem. Když se dostane mimo firmu, napište nám a vyměníme ho.</p>
+
+    <h2 id="nastroje">Přehled nástrojů</h2>
+    <p>Nástroj je jedna věc, kterou asistent umí v Heliosu udělat. Seznam s popisy si klient načte ze serveru sám při připojení, nic se neinstaluje. Které nástroje máte k dispozici, záleží na nasazení.</p>
+
+    <h3>Objednávky</h3>
+    <div class="table"><table>
+      <tr><th>Nástroj</th><th>Co dělá</th></tr>
+      <tr><td><code>search_orders</code></td><td>Hledá objednávky podle čísla, zákazníka, firmy, e-mailu, čísla zásilky, data a stavu.</td></tr>
+      <tr><td><code>get_order</code></td><td>Vrátí detail objednávky včetně položek.</td></tr>
+      <tr><td><code>list_order_statuses</code></td><td>Vrátí číselník stavů objednávek.</td></tr>
+    </table></div>
+
+    <h3>Produkty a sklad</h3>
+    <div class="table"><table>
+      <tr><th>Nástroj</th><th>Co dělá</th></tr>
+      <tr><td><code>search_products</code></td><td>Hledá produkty podle názvu, kódu a EAN.</td></tr>
+      <tr><td><code>get_product</code></td><td>Vrátí detail produktu.</td></tr>
+      <tr><td><code>get_stock</code></td><td>Vrátí stav skladu a prodeje za posledních 30 dní.</td></tr>
+    </table></div>
+
+    <h3>Organizace, kontakty a aktivity</h3>
+    <div class="table"><table>
+      <tr><th>Nástroj</th><th>Co dělá</th></tr>
+      <tr><td><code>search_organizations</code></td><td>Hledá organizace podle názvu, IČO, DIČ, čísla, města, e-mailu a telefonu.</td></tr>
+      <tr><td><code>get_organization</code></td><td>Vrátí detail organizace: adresu, spojení, kontaktní osoby, otevřené pohledávky a závazky.</td></tr>
+      <tr><td><code>search_contacts</code></td><td>Hledá kontaktní osoby podle jména, e-mailu, telefonu a organizace.</td></tr>
+      <tr><td><code>list_activities</code></td><td>Vrátí aktivity (kontaktní jednání) od nejnovější.</td></tr>
+    </table></div>
+
+    <h3>Faktury</h3>
+    <div class="table"><table>
+      <tr><th>Nástroj</th><th>Co dělá</th></tr>
+      <tr><td><code>search_invoices</code></td><td>Hledá vydané i přijaté faktury a dobropisy podle čísla, organizace, stavu úhrady a data.</td></tr>
+      <tr><td><code>get_invoice</code></td><td>Vrátí detail faktury s položkami a úhradou.</td></tr>
+    </table></div>
+
+    <h2 id="formulare">Tiskové formuláře</h2>
+    <p>Asistent umí upravit vzhled tiskového formuláře z Heliosu. Řeknete mu, který formulář chcete změnit a jak: slovy, obrázkem vzoru nebo podle grafického manuálu. Asistent navrhne úpravy, nechá je zkontrolovat a výsledek uloží jako nový formulář. Originál se nikdy nemění.</p>
+    <div class="table"><table>
+      <tr><th>Nástroj</th><th>Co dělá</th></tr>
+      <tr><td><code>search_print_forms</code></td><td>Hledá formulář podle názvu.</td></tr>
+      <tr><td><code>get_print_form_guide</code></td><td>Vrátí asistentovi návod, jak formuláře upravovat.</td></tr>
+      <tr><td><code>get_print_form</code></td><td>Vrátí přehled formuláře: stránku, pásma a prvky s polohou, textem nebo datovým polem, písmem a barvami.</td></tr>
+      <tr><td><code>check_print_form_edits</code></td><td>Vyzkouší úpravy nanečisto a vrátí změněné prvky a varování. Nic neuloží.</td></tr>
+      <tr><td><code>create_print_form_copy</code></td><td>Uloží upravenou kopii jako nový formulář.</td></tr>
+      <tr><td><code>update_print_form_copy</code></td><td>Provede další úpravy kopie, kterou asistent založil.</td></tr>
+    </table></div>
+    <h3>Co jde upravit</h3>
+    <ul>
+      <li>text popisků, písmo, velikost, řez, barvu, zarovnání a pozadí,</li>
+      <li>polohu a rozměr prvků, viditelnost, barvu a sílu čar, výplň a rámečky,</li>
+      <li>výšku pásem,</li>
+      <li>přidání popisku, čáry nebo obdélníku a odebrání statických prvků.</li>
+    </ul>
+    <h3>Co server hlídá</h3>
+    <p>Skripty a datové vazby formuláře musí po úpravě zůstat přesně stejné, jinak se nic neuloží. Asistent dostane varování, když prvek přesahuje tiskovou šířku, když se texty nově překrývají nebo když se skryje datový prvek.</p>
+    <p>Jak úprava vypadá na papíře, ukáže až náhled tisku v Heliosu. Novou kopii proto před použitím zkontrolujte.</p>
+
+    <h2 id="dotazy">Ukázkové dotazy</h2>
+    <ul class="examples">
+      <li>Které vydané faktury jsou po splatnosti a kolik dohromady dělají?</li>
+      <li>Najdi objednávku s číslem zásilky, které ti pošlu, a řekni mi, v jakém je stavu.</li>
+      <li>Kolik kusů tohoto produktu máme skladem a jak se prodával poslední měsíc?</li>
+      <li>Co víme o této firmě? Kontakty, otevřené pohledávky a poslední jednání.</li>
+      <li>Na faktuře zvětši logo, nadpis dej tmavě modře a patičku zarovnej na střed.</li>
+    </ul>
+    <p>Asistent hledá v Heliosu podle toho, co mu řeknete. Čím přesnější zadání (číslo dokladu, název firmy, období), tím rychlejší a spolehlivější odpověď.</p>
+
+    <h2 id="data">Co odchází k modelu</h2>
+    <p>K poskytovateli AI asistenta odchází vaše otázka a data, která si asistent pro odpověď vyžádal: například nalezené objednávky, detail faktury nebo kontaktní osoby organizace. Nic dalšího z Heliosu server sám neposílá.</p>
+    <p>U tiskových formulářů odchází přehled prvků: statické texty (mohou obsahovat název a údaje firmy) a názvy datových polí. Obrázky a data dokladů ne.</p>
+    <p>Jednotlivé nástroje jde při nasazení vypnout. Když nechcete, aby se asistent dostal například k fakturám, v nabídce je mít nebude.</p>
+
+    <h2 id="omezeni">Omezení</h2>
+    <ul>
+      <li>Dlouhé texty, například HTML popisy produktů, se zkracují na 2 000 znaků.</li>
+      <li>Seznamy se vracejí po částech. Asistent ví, že existují další záznamy, ale celkový počet nezná, dokud je neprojde.</li>
+      <li>U formulářů nejde přidat nové datové pole ani obrázek a nejdou měnit skripty, skupiny, tabulky a čárové kódy.</li>
+      <li>Klíč je společný pro celý konektor, server nerozlišuje jednotlivé uživatele.</li>
+    </ul>
+    <p>Chybí vám nástroj nebo oblast Heliosu? <a href="https://feedco.cz/#kontakt">Napište nám</a>, další oblasti doplňujeme podle potřeb zákazníků.</p>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Feedco není produkt společnosti Asseco Solutions.</span>
+    <a href="https://feedco.cz/">feedco.cz</a>
+    <a href="/api/">Dokumentace Feedco API</a>
+  </div>
+</footer>
+
+</body>
+</html>
