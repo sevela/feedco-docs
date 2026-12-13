@@ -1,0 +1,435 @@
+{
+ "version": "1.5.0",
+ "tools": [
+  {
+   "name": "search_orders",
+   "title": "Search orders",
+   "read_only": true,
+   "params": [
+    {
+     "name": "q",
+     "type": "string",
+     "required": false,
+     "description": "Text to search for: order number, customer name, company, e-mail or tracking number. At least 2 characters. Case and diacritics are ignored."
+    },
+    {
+     "name": "date_from",
+     "type": "string",
+     "required": false,
+     "description": "Only orders created on or after this date (YYYY-MM-DD)."
+    },
+    {
+     "name": "date_to",
+     "type": "string",
+     "required": false,
+     "description": "Only orders created on or before this date (YYYY-MM-DD)."
+    },
+    {
+     "name": "status",
+     "type": "string",
+     "required": false,
+     "description": "Only orders with this status code, see list_order_statuses."
+    },
+    {
+     "name": "page",
+     "type": "integer",
+     "required": false,
+     "description": "Page number, starting at 1."
+    },
+    {
+     "name": "page_size",
+     "type": "integer",
+     "required": false,
+     "description": "Number of results per page."
+    }
+   ]
+  },
+  {
+   "name": "get_order",
+   "title": "Get order detail",
+   "read_only": true,
+   "params": [
+    {
+     "name": "order_id",
+     "type": "integer",
+     "required": true,
+     "description": "Internal order ID (order_id from search_orders), not the order number."
+    }
+   ]
+  },
+  {
+   "name": "list_order_statuses",
+   "title": "List order statuses",
+   "read_only": true,
+   "params": []
+  },
+  {
+   "name": "search_products",
+   "title": "Search products",
+   "read_only": true,
+   "params": [
+    {
+     "name": "q",
+     "type": "string",
+     "required": true,
+     "description": "Text to search for: product name, code, EAN, ISBN or the name of a person linked to the product (e.g. author). Case and diacritics are ignored."
+    },
+    {
+     "name": "page",
+     "type": "integer",
+     "required": false,
+     "description": "Page number, starting at 1."
+    },
+    {
+     "name": "page_size",
+     "type": "integer",
+     "required": false,
+     "description": "Number of results per page."
+    }
+   ]
+  },
+  {
+   "name": "get_product",
+   "title": "Get product detail",
+   "read_only": true,
+   "params": [
+    {
+     "name": "product_id",
+     "type": "integer",
+     "required": true,
+     "description": "Internal product ID (product_id from search_products or from order items)."
+    }
+   ]
+  },
+  {
+   "name": "get_stock",
+   "title": "Get product stock",
+   "read_only": true,
+   "params": [
+    {
+     "name": "product_id",
+     "type": "integer",
+     "required": true,
+     "description": "Internal product ID (product_id from search_products or from order items)."
+    }
+   ]
+  },
+  {
+   "name": "search_organizations",
+   "title": "Search organizations",
+   "read_only": true,
+   "params": [
+    {
+     "name": "q",
+     "type": "string",
+     "required": false,
+     "description": "Text to search for: company name, IČO (company ID), DIČ (VAT ID), organization number, city, e-mail or phone. At least 2 characters. Case and diacritics are ignored."
+    },
+    {
+     "name": "role",
+     "type": "customer | supplier",
+     "required": false,
+     "description": "Only customers or only suppliers."
+    },
+    {
+     "name": "page",
+     "type": "integer",
+     "required": false,
+     "description": "Page number, starting at 1."
+    },
+    {
+     "name": "page_size",
+     "type": "integer",
+     "required": false,
+     "description": "Number of results per page."
+    }
+   ]
+  },
+  {
+   "name": "get_organization",
+   "title": "Get organization detail",
+   "read_only": true,
+   "params": [
+    {
+     "name": "organization_id",
+     "type": "integer",
+     "required": true,
+     "description": "Internal organization ID (organization_id from search_organizations, search_contacts or search_invoices), not the organization number."
+    }
+   ]
+  },
+  {
+   "name": "search_contacts",
+   "title": "Search contact persons",
+   "read_only": true,
+   "params": [
+    {
+     "name": "q",
+     "type": "string",
+     "required": false,
+     "description": "Text to search for: name, e-mail, phone or the name of the person's organization. At least 2 characters. Case and diacritics are ignored."
+    },
+    {
+     "name": "organization_id",
+     "type": "integer",
+     "required": false,
+     "description": "Only records of this organization (organization_id from search_organizations)."
+    },
+    {
+     "name": "page",
+     "type": "integer",
+     "required": false,
+     "description": "Page number, starting at 1."
+    },
+    {
+     "name": "page_size",
+     "type": "integer",
+     "required": false,
+     "description": "Number of results per page."
+    }
+   ]
+  },
+  {
+   "name": "search_invoices",
+   "title": "Search invoices",
+   "read_only": true,
+   "params": [
+    {
+     "name": "q",
+     "type": "string",
+     "required": false,
+     "description": "Text to search for: invoice number, supplier's invoice number, order number, organization name or IČO. At least 2 characters."
+    },
+    {
+     "name": "direction",
+     "type": "issued | received",
+     "required": false,
+     "description": "issued = invoices to customers (receivables), received = invoices from suppliers (payables)."
+    },
+    {
+     "name": "payment_status",
+     "type": "paid | unpaid | overdue",
+     "required": false,
+     "description": "paid, unpaid (includes overdue) or overdue (unpaid after due date)."
+    },
+    {
+     "name": "organization_id",
+     "type": "integer",
+     "required": false,
+     "description": "Only records of this organization (organization_id from search_organizations)."
+    },
+    {
+     "name": "date_from",
+     "type": "string",
+     "required": false,
+     "description": "Only records on or after this date (YYYY-MM-DD)."
+    },
+    {
+     "name": "date_to",
+     "type": "string",
+     "required": false,
+     "description": "Only records on or before this date (YYYY-MM-DD)."
+    },
+    {
+     "name": "page",
+     "type": "integer",
+     "required": false,
+     "description": "Page number, starting at 1."
+    },
+    {
+     "name": "page_size",
+     "type": "integer",
+     "required": false,
+     "description": "Number of results per page."
+    }
+   ]
+  },
+  {
+   "name": "get_invoice",
+   "title": "Get invoice detail",
+   "read_only": true,
+   "params": [
+    {
+     "name": "invoice_id",
+     "type": "integer",
+     "required": true,
+     "description": "Internal invoice ID (invoice_id from search_invoices), not the invoice number."
+    }
+   ]
+  },
+  {
+   "name": "list_activities",
+   "title": "List CRM activities",
+   "read_only": true,
+   "params": [
+    {
+     "name": "organization_id",
+     "type": "integer",
+     "required": false,
+     "description": "Only records of this organization (organization_id from search_organizations)."
+    },
+    {
+     "name": "contact_id",
+     "type": "integer",
+     "required": false,
+     "description": "Only activities with this contact person (contact_id from search_contacts)."
+    },
+    {
+     "name": "category",
+     "type": "string",
+     "required": false,
+     "description": "Only activities of this category code (see the category and category_name fields of results)."
+    },
+    {
+     "name": "date_from",
+     "type": "string",
+     "required": false,
+     "description": "Only records on or after this date (YYYY-MM-DD)."
+    },
+    {
+     "name": "date_to",
+     "type": "string",
+     "required": false,
+     "description": "Only records on or before this date (YYYY-MM-DD)."
+    },
+    {
+     "name": "page",
+     "type": "integer",
+     "required": false,
+     "description": "Page number, starting at 1."
+    },
+    {
+     "name": "page_size",
+     "type": "integer",
+     "required": false,
+     "description": "Number of results per page."
+    }
+   ]
+  },
+  {
+   "name": "search_print_forms",
+   "title": "Search print forms",
+   "read_only": true,
+   "params": [
+    {
+     "name": "q",
+     "type": "string",
+     "required": false,
+     "description": "Part of the form name, e.g. 'faktura'. At least 2 characters. Case and diacritics are ignored. Omit to list all forms."
+    },
+    {
+     "name": "page",
+     "type": "integer",
+     "required": false,
+     "description": "Page number, starting at 1."
+    },
+    {
+     "name": "page_size",
+     "type": "integer",
+     "required": false,
+     "description": "Number of results per page."
+    }
+   ]
+  },
+  {
+   "name": "get_print_form_guide",
+   "title": "Get print form guide",
+   "read_only": true,
+   "params": []
+  },
+  {
+   "name": "get_print_form",
+   "title": "Get print form outline",
+   "read_only": true,
+   "params": [
+    {
+     "name": "form_id",
+     "type": "integer",
+     "required": true,
+     "description": "Print form ID (form_id from search_print_forms). Distribution forms have negative IDs."
+    },
+    {
+     "name": "band",
+     "type": "string",
+     "required": false,
+     "description": "Return only elements of this band (band id from a previous call). Use it for large forms."
+    },
+    {
+     "name": "offset",
+     "type": "integer",
+     "required": false,
+     "description": "Skip this many elements; use next_offset from the previous call."
+    },
+    {
+     "name": "include_scripts",
+     "type": "boolean",
+     "required": false,
+     "description": "Also return the source of RAP scripts (read-only)."
+    }
+   ]
+  },
+  {
+   "name": "check_print_form_edits",
+   "title": "Check print form edits",
+   "read_only": true,
+   "params": [
+    {
+     "name": "form_id",
+     "type": "integer",
+     "required": true,
+     "description": "Print form ID (form_id from search_print_forms). Distribution forms have negative IDs."
+    },
+    {
+     "name": "edits",
+     "type": "array",
+     "required": true,
+     "description": "Edits applied in order. See get_print_form_guide for the operations and rules."
+    }
+   ]
+  },
+  {
+   "name": "create_print_form_copy",
+   "title": "Create print form copy",
+   "read_only": false,
+   "params": [
+    {
+     "name": "form_id",
+     "type": "integer",
+     "required": true,
+     "description": "Print form ID (form_id from search_print_forms). Distribution forms have negative IDs."
+    },
+    {
+     "name": "name",
+     "type": "string",
+     "required": true,
+     "description": "Name of the new form as users will see it in Helios."
+    },
+    {
+     "name": "edits",
+     "type": "array",
+     "required": true,
+     "description": "Edits applied in order. See get_print_form_guide for the operations and rules."
+    }
+   ]
+  },
+  {
+   "name": "update_print_form_copy",
+   "title": "Update print form copy",
+   "read_only": false,
+   "params": [
+    {
+     "name": "form_id",
+     "type": "integer",
+     "required": true,
+     "description": "Print form ID (form_id from search_print_forms). Distribution forms have negative IDs."
+    },
+    {
+     "name": "edits",
+     "type": "array",
+     "required": true,
+     "description": "Edits applied in order. See get_print_form_guide for the operations and rules."
+    }
+   ]
+  }
+ ]
+}

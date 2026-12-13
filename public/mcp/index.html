@@ -48,6 +48,38 @@
   .note { padding: 14px 18px; background: var(--tint); border-radius: 14px; }
   .examples { list-style: none; padding: 0; display: grid; gap: 10px; }
   .examples li { margin: 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+  .endpoint { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0 0 16px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; font-size: 15px; }
+  .endpoint dt { color: var(--muted); }
+  .endpoint dd { margin: 0; }
+  .tabs { margin: 0 0 16px; }
+  .tablist { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); }
+  .tablist button { font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 14px; cursor: pointer; }
+  .tablist button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--brand); }
+  .tabpanel { padding-top: 20px; }
+  .tabpanel[hidden] { display: none; }
+  .codeblock { position: relative; }
+  .codeblock button { position: absolute; top: 10px; right: 10px; font: inherit; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-alt); border: 1px solid var(--border); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  .codeblock button:hover { color: var(--text); }
+  .codeblock pre { padding-right: 96px; }
+  .path { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  .tool { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin: 0 0 10px; }
+  .tool summary { display: grid; grid-template-columns: 230px 1fr 16px; gap: 16px; align-items: baseline; padding: 13px 18px; cursor: pointer; list-style: none; }
+  .tool summary::-webkit-details-marker { display: none; }
+  .tool summary::after { content: "+"; color: var(--muted); font-weight: 600; }
+  .tool[open] summary::after { content: "\2212"; }
+  .tool summary span { font-size: 15px; }
+  .tool .params { border-top: 1px solid var(--border); padding: 4px 18px 10px; }
+  .tool .params table { font-size: 14px; }
+  .tool .params th { background: none; padding: 10px 12px 6px 0; }
+  .tool .params td { padding: 8px 12px 8px 0; white-space: normal; }
+  .tool .params td:first-child { white-space: nowrap; }
+  .tool .params p { margin: 10px 0 6px; font-size: 14px; color: var(--muted); }
+  .req { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); margin-left: 8px; }
+  .type { color: var(--muted); font: 13px Consolas, "Cascadia Mono", monospace; }
+  .faq { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin: 0 0 10px; padding: 0 18px; }
+  .faq summary { padding: 13px 0; font-weight: 600; cursor: pointer; }
+  .faq p:last-child { margin-bottom: 16px; }
+  .meta { font-size: 14px; color: var(--muted); }
   footer { background: var(--text); color: #C9D5DC; font-size: 14px; }
   footer .wrap { padding-top: 36px; padding-bottom: 36px; display: flex; flex-wrap: wrap; gap: 12px 32px; }
   footer a { color: #EDF3F6; }
@@ -56,6 +88,11 @@
     .toc { position: static; }
     h1 { font-size: 34px; }
     .wrap { padding: 0 20px; }
+    .tool summary { grid-template-columns: 1fr 16px; gap: 4px 16px; }
+    .tool summary span { grid-column: 1; }
+    .tool summary::after { grid-row: 1; grid-column: 2; }
+    .endpoint { grid-template-columns: 1fr; gap: 2px; }
+    .endpoint dd { margin-bottom: 10px; }
     header .wrap { flex-wrap: wrap; gap: 8px 16px; padding-top: 14px; padding-bottom: 14px; }
     header img { width: 118px; }
     header nav { gap: 16px; white-space: nowrap; }
@@ -78,12 +115,14 @@
 <div class="wrap layout">
   <aside class="toc" aria-label="Obsah">
     <p>Na této stránce</p>
-    <a href="#jak-funguje">Jak to funguje</a>
+    <a href="#prehled">Přehled</a>
     <a href="#pripojeni">Připojení</a>
-    <a href="#nastroje">Přehled nástrojů</a>
+    <a href="#overeni">Ověření přístupu</a>
+    <a href="#nastroje">Nástroje</a>
     <a href="#formulare">Tiskové formuláře</a>
     <a href="#dotazy">Ukázkové dotazy</a>
-    <a href="#data">Co odchází k modelu</a>
+    <a href="#bezpecnost">Bezpečnost a data</a>
+    <a href="#potize">Časté potíže</a>
     <a href="#omezeni">Omezení</a>
   </aside>
 
@@ -91,78 +130,103 @@
     <p class="eyebrow">Dokumentace</p>
     <h1>Feedco MCP</h1>
     <p class="lead">Feedco MCP připojí AI asistenta k datům z Heliosu Inuvio. V chatu se zeptáte na objednávku, fakturu nebo stav skladu a asistent si odpověď dohledá přímo ve vašem Heliosu.</p>
-    <p>MCP (Model Context Protocol) je otevřený standard, kterým se AI asistenti připojují k firemním systémům. Feedco MCP funguje s Claudem i s dalšími klienty, které standard podporují.</p>
 
-    <h2 id="jak-funguje">Jak to funguje</h2>
+    <h2 id="prehled">Přehled</h2>
+    <p>MCP (Model Context Protocol) je otevřený standard, kterým se AI asistenti připojují k firemním systémům. Feedco MCP je vzdálený MCP server a funguje s Claudem i s dalšími klienty, které standard podporují.</p>
+    <dl class="endpoint">
+      <dt>Adresa serveru</dt><dd><code>https://vase-adresa/mcp</code></dd>
+      <dt>Přenos</dt><dd>Streamable HTTP</dd>
+      <dt>Ověření</dt><dd>přístupový klíč v hlavičce <code>Authorization: Bearer</code></dd>
+    </dl>
+    <p>Adresu a klíč od nás dostanete při nasazení. Server běží u vás vedle <a href="/api/">Feedco API</a> a nemá vlastní přístup do databáze:</p>
     <pre><code>AI asistent  ──HTTPS──▶  Feedco MCP  ──▶  Feedco API  ──▶  Helios Inuvio</code></pre>
-    <p>Feedco MCP běží na vašem serveru vedle <a href="/api/">Feedco API</a> a nemá vlastní přístup do databáze. Každý dotaz asistenta je jedno volání Feedco API, takže pro něj platí stejná pravidla a stejné logování jako pro ostatní integrace.</p>
-    <p>Asistent nedostane celou databázi. Pro každou otázku si vyžádá jen to, co k odpovědi potřebuje, například jednu objednávku nebo seznam faktur po splatnosti.</p>
+    <p>Každý dotaz asistenta je jedno volání Feedco API, takže pro něj platí stejná pravidla a stejné logování jako pro ostatní integrace.</p>
 
     <h2 id="pripojeni">Připojení</h2>
-    <p>Při nasazení od nás dostanete dvě věci: adresu serveru ve tvaru <code>https://vase-adresa/mcp</code> a přístupový klíč.</p>
+    <p>V ukázkách nahraďte <code>https://vase-adresa/mcp</code> svou adresou a <code>VAS_KLIC</code> svým klíčem.</p>
+    <div class="tabs">
+      <div class="tablist" role="tablist" aria-label="Klient">
+        <button role="tab" aria-selected="true" aria-controls="tab-claude" id="t-claude">Claude</button>
+        <button role="tab" aria-selected="false" aria-controls="tab-code" id="t-code" tabindex="-1">Claude Code</button>
+        <button role="tab" aria-selected="false" aria-controls="tab-cursor" id="t-cursor" tabindex="-1">Cursor</button>
+        <button role="tab" aria-selected="false" aria-controls="tab-vscode" id="t-vscode" tabindex="-1">VS Code</button>
+        <button role="tab" aria-selected="false" aria-controls="tab-other" id="t-other" tabindex="-1">Ostatní</button>
+      </div>
 
-    <h3>Claude</h3>
-    <ol>
-      <li>Otevřete Nastavení a v něm Konektory.</li>
-      <li>Přidejte vlastní konektor a jako adresu zadejte adresu serveru.</li>
-      <li>Do hlaviček požadavku přidejte <code>authorization</code> s hodnotou <code>Bearer váš-klíč</code>. Slovo <code>Bearer</code> je součást hodnoty.</li>
-      <li>Konektor zapněte v konverzaci a zeptejte se třeba na poslední objednávky.</li>
-    </ol>
-    <p>V týmovém nebo firemním tarifu přidává konektor správce a ostatní si ho jen zapnou.</p>
+      <div class="tabpanel" role="tabpanel" id="tab-claude" aria-labelledby="t-claude">
+        <ol>
+          <li>Otevřete <strong>Nastavení</strong> a v něm <strong>Konektory</strong>.</li>
+          <li>Zvolte <strong>Přidat vlastní konektor</strong> a jako adresu zadejte adresu serveru.</li>
+          <li>Do hlaviček požadavku přidejte <code>authorization</code> s hodnotou <code>Bearer VAS_KLIC</code>. Slovo <code>Bearer</code> je součást hodnoty.</li>
+          <li>Konektor zapněte v konverzaci.</li>
+        </ol>
+        <p>V týmovém nebo firemním tarifu přidává konektor správce a ostatní si ho jen zapnou. Claude se připojuje z internetu, adresa serveru proto musí být veřejně dostupná přes HTTPS.</p>
+      </div>
 
-    <h3>Jiní klienti</h3>
-    <p>Jakýkoli klient MCP, který se umí připojit ke vzdálenému serveru přes HTTPS a poslat vlastní hlavičku. Klíč jde poslat dvěma způsoby:</p>
-    <pre><code>authorization: Bearer váš-klíč
-x-api-key: váš-klíč</code></pre>
+      <div class="tabpanel" role="tabpanel" id="tab-code" aria-labelledby="t-code" hidden>
+        <p>V terminálu spusťte:</p>
+        <div class="codeblock"><pre><code>claude mcp add --transport http feedco https://vase-adresa/mcp --header "Authorization: Bearer VAS_KLIC"</code></pre></div>
+        <p>Příkazem <code>/mcp</code> v Claude Code ověříte, že je server připojený.</p>
+      </div>
 
+      <div class="tabpanel" role="tabpanel" id="tab-cursor" aria-labelledby="t-cursor" hidden>
+        <p class="path">~/.cursor/mcp.json</p>
+        <div class="codeblock"><pre><code>{
+  "mcpServers": {
+    "feedco": {
+      "url": "https://vase-adresa/mcp",
+      "headers": {
+        "Authorization": "Bearer VAS_KLIC"
+      }
+    }
+  }
+}</code></pre></div>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="tab-vscode" aria-labelledby="t-vscode" hidden>
+        <p class="path">.vscode/mcp.json</p>
+        <div class="codeblock"><pre><code>{
+  "servers": {
+    "feedco": {
+      "type": "http",
+      "url": "https://vase-adresa/mcp",
+      "headers": {
+        "Authorization": "Bearer VAS_KLIC"
+      }
+    }
+  }
+}</code></pre></div>
+      </div>
+
+      <div class="tabpanel" role="tabpanel" id="tab-other" aria-labelledby="t-other" hidden>
+        <p>Připojí se každý klient MCP, který umí vzdálený server přes Streamable HTTP a vlastní hlavičku požadavku. Většina z nich čte konfiguraci v tomto tvaru:</p>
+        <div class="codeblock"><pre><code>{
+  "mcpServers": {
+    "feedco": {
+      "url": "https://vase-adresa/mcp",
+      "headers": {
+        "Authorization": "Bearer VAS_KLIC"
+      }
+    }
+  }
+}</code></pre></div>
+        <p>Klient, který vlastní hlavičky neumí, se zatím nepřipojí. Přihlášení přes OAuth server nenabízí.</p>
+      </div>
+    </div>
+
+    <h2 id="overeni">Ověření přístupu</h2>
+    <p>Server přijme požadavek jen s platným klíčem. Klíč jde poslat v jedné ze dvou hlaviček:</p>
+    <div class="codeblock"><pre><code>Authorization: Bearer VAS_KLIC
+X-Api-Key: VAS_KLIC</code></pre></div>
     <p class="note">Klíč je jeden pro celý konektor a sdílí ho všichni jeho uživatelé. Zacházejte s ním jako s heslem. Když se dostane mimo firmu, napište nám a vyměníme ho.</p>
 
-    <h2 id="nastroje">Přehled nástrojů</h2>
-    <p>Nástroj je jedna věc, kterou asistent umí v Heliosu udělat. Seznam s popisy si klient načte ze serveru sám při připojení, nic se neinstaluje. Které nástroje máte k dispozici, záleží na nasazení.</p>
-
-    <h3>Objednávky</h3>
-    <div class="table"><table>
-      <tr><th>Nástroj</th><th>Co dělá</th></tr>
-      <tr><td><code>search_orders</code></td><td>Hledá objednávky podle čísla, zákazníka, firmy, e-mailu, čísla zásilky, data a stavu.</td></tr>
-      <tr><td><code>get_order</code></td><td>Vrátí detail objednávky včetně položek.</td></tr>
-      <tr><td><code>list_order_statuses</code></td><td>Vrátí číselník stavů objednávek.</td></tr>
-    </table></div>
-
-    <h3>Produkty a sklad</h3>
-    <div class="table"><table>
-      <tr><th>Nástroj</th><th>Co dělá</th></tr>
-      <tr><td><code>search_products</code></td><td>Hledá produkty podle názvu, kódu a EAN.</td></tr>
-      <tr><td><code>get_product</code></td><td>Vrátí detail produktu.</td></tr>
-      <tr><td><code>get_stock</code></td><td>Vrátí stav skladu a prodeje za posledních 30 dní.</td></tr>
-    </table></div>
-
-    <h3>Organizace, kontakty a aktivity</h3>
-    <div class="table"><table>
-      <tr><th>Nástroj</th><th>Co dělá</th></tr>
-      <tr><td><code>search_organizations</code></td><td>Hledá organizace podle názvu, IČO, DIČ, čísla, města, e-mailu a telefonu.</td></tr>
-      <tr><td><code>get_organization</code></td><td>Vrátí detail organizace: adresu, spojení, kontaktní osoby, otevřené pohledávky a závazky.</td></tr>
-      <tr><td><code>search_contacts</code></td><td>Hledá kontaktní osoby podle jména, e-mailu, telefonu a organizace.</td></tr>
-      <tr><td><code>list_activities</code></td><td>Vrátí aktivity (kontaktní jednání) od nejnovější.</td></tr>
-    </table></div>
-
-    <h3>Faktury</h3>
-    <div class="table"><table>
-      <tr><th>Nástroj</th><th>Co dělá</th></tr>
-      <tr><td><code>search_invoices</code></td><td>Hledá vydané i přijaté faktury a dobropisy podle čísla, organizace, stavu úhrady a data.</td></tr>
-      <tr><td><code>get_invoice</code></td><td>Vrátí detail faktury s položkami a úhradou.</td></tr>
-    </table></div>
+    <h2 id="nastroje">Nástroje</h2>
+    <p>Nástroj je jedna věc, kterou asistent umí v Heliosu udělat. Seznam s popisy a parametry si klient načte ze serveru sám při připojení. Které nástroje máte k dispozici, záleží na nasazení.</p>
+    <p class="meta" id="tools-meta">Rozkliknutím nástroje zobrazíte jeho parametry. Názvy a popisy parametrů jsou anglicky, tak jak je dostává model.</p>
+    <div id="tools"><noscript><p>Přehled nástrojů potřebuje JavaScript. Strojově čitelná podoba je v souboru <a href="./tools.json">tools.json</a>.</p></noscript></div>
 
     <h2 id="formulare">Tiskové formuláře</h2>
     <p>Asistent umí upravit vzhled tiskového formuláře z Heliosu. Řeknete mu, který formulář chcete změnit a jak: slovy, obrázkem vzoru nebo podle grafického manuálu. Asistent navrhne úpravy, nechá je zkontrolovat a výsledek uloží jako nový formulář. Originál se nikdy nemění.</p>
-    <div class="table"><table>
-      <tr><th>Nástroj</th><th>Co dělá</th></tr>
-      <tr><td><code>search_print_forms</code></td><td>Hledá formulář podle názvu.</td></tr>
-      <tr><td><code>get_print_form_guide</code></td><td>Vrátí asistentovi návod, jak formuláře upravovat.</td></tr>
-      <tr><td><code>get_print_form</code></td><td>Vrátí přehled formuláře: stránku, pásma a prvky s polohou, textem nebo datovým polem, písmem a barvami.</td></tr>
-      <tr><td><code>check_print_form_edits</code></td><td>Vyzkouší úpravy nanečisto a vrátí změněné prvky a varování. Nic neuloží.</td></tr>
-      <tr><td><code>create_print_form_copy</code></td><td>Uloží upravenou kopii jako nový formulář.</td></tr>
-      <tr><td><code>update_print_form_copy</code></td><td>Provede další úpravy kopie, kterou asistent založil.</td></tr>
-    </table></div>
     <h3>Co jde upravit</h3>
     <ul>
       <li>text popisků, písmo, velikost, řez, barvu, zarovnání a pozadí,</li>
@@ -177,28 +241,163 @@ x-api-key: váš-klíč</code></pre>
     <h2 id="dotazy">Ukázkové dotazy</h2>
     <ul class="examples">
       <li>Které vydané faktury jsou po splatnosti a kolik dohromady dělají?</li>
-      <li>Najdi objednávku s číslem zásilky, které ti pošlu, a řekni mi, v jakém je stavu.</li>
-      <li>Kolik kusů tohoto produktu máme skladem a jak se prodával poslední měsíc?</li>
-      <li>Co víme o této firmě? Kontakty, otevřené pohledávky a poslední jednání.</li>
-      <li>Na faktuře zvětši logo, nadpis dej tmavě modře a patičku zarovnej na střed.</li>
+      <li>Najdi objednávku s číslem zásilky [číslo] a řekni mi, v jakém je stavu.</li>
+      <li>Kolik kusů produktu [kód] máme skladem a jak se prodával poslední měsíc?</li>
+      <li>Co víme o firmě [název]? Kontakty, otevřené pohledávky a poslední jednání.</li>
+      <li>Ve formuláři Faktura dej nadpis tmavě modře a patičku zarovnej na střed.</li>
     </ul>
-    <p>Asistent hledá v Heliosu podle toho, co mu řeknete. Čím přesnější zadání (číslo dokladu, název firmy, období), tím rychlejší a spolehlivější odpověď.</p>
 
-    <h2 id="data">Co odchází k modelu</h2>
-    <p>K poskytovateli AI asistenta odchází vaše otázka a data, která si asistent pro odpověď vyžádal: například nalezené objednávky, detail faktury nebo kontaktní osoby organizace. Nic dalšího z Heliosu server sám neposílá.</p>
-    <p>U tiskových formulářů odchází přehled prvků: statické texty (mohou obsahovat název a údaje firmy) a názvy datových polí. Obrázky a data dokladů ne.</p>
-    <p>Jednotlivé nástroje jde při nasazení vypnout. Když nechcete, aby se asistent dostal například k fakturám, v nabídce je mít nebude.</p>
+    <h2 id="bezpecnost">Bezpečnost a data</h2>
+    <ul>
+      <li><strong>Co odchází k poskytovateli AI.</strong> Vaše otázka a data, která si asistent pro odpověď vyžádal, například nalezené objednávky nebo detail faktury. Nic dalšího server sám neposílá.</li>
+      <li><strong>Tiskové formuláře.</strong> Odchází přehled prvků: statické texty (mohou obsahovat název a údaje firmy) a názvy datových polí. Obrázky a data dokladů ne.</li>
+      <li><strong>Vypnutí nástrojů.</strong> Jednotlivé nástroje jde při nasazení vypnout. Když nechcete, aby se asistent dostal například k fakturám, v nabídce je mít nebude.</li>
+      <li><strong>Logování.</strong> Volání jsou vidět v logu Feedco API pod samostatným účtem konektoru.</li>
+      <li><strong>Jen z povolených adres.</strong> Server odpovídá jen na veřejném jménu, které je pro něj nastavené, a jen přes HTTPS.</li>
+    </ul>
+
+    <h2 id="potize">Časté potíže</h2>
+    <details class="faq"><summary>Klient hlásí chybu 401</summary>
+      <p>Klíč chybí nebo nesedí. Zkontrolujte, že hodnota hlavičky začíná slovem <code>Bearer</code> a mezerou a že za klíčem není mezera ani konec řádku.</p></details>
+    <details class="faq"><summary>Klient hlásí chybu 421</summary>
+      <p>Server dostal požadavek na jiné jméno, než jaké má povolené. Použijte přesně tu adresu, kterou jste od nás dostali. Když se adresa změnila, napište nám.</p></details>
+    <details class="faq"><summary>Konektor je připojený, ale některý nástroj chybí</summary>
+      <p>Nástroj je pro vaše nasazení vypnutý, nebo ho váš Helios zatím nepodporuje. Ozvěte se nám a domluvíme doplnění.</p></details>
+    <details class="faq"><summary>Asistent odpoví, že funkce na této instanci není</summary>
+      <p>Nástroj je v nabídce, ale ve vašem Heliosu k němu chybí potřebná část Feedco API. Doplníme ji při nejbližší aktualizaci.</p></details>
+    <details class="faq"><summary>Asistent nenašel záznam, který v Heliosu je</summary>
+      <p>Hledání potřebuje aspoň dva znaky a hledá v konkrétních polích, která jsou vypsaná u parametru <code>q</code> každého nástroje. Zadejte číslo dokladu, IČO nebo přesnější název.</p></details>
 
     <h2 id="omezeni">Omezení</h2>
     <ul>
       <li>Dlouhé texty, například HTML popisy produktů, se zkracují na 2 000 znaků.</li>
-      <li>Seznamy se vracejí po částech. Asistent ví, že existují další záznamy, ale celkový počet nezná, dokud je neprojde.</li>
+      <li>Seznamy se vracejí po stránkách nejvýše po 50 záznamech. Celkový počet server nevrací.</li>
       <li>U formulářů nejde přidat nové datové pole ani obrázek a nejdou měnit skripty, skupiny, tabulky a čárové kódy.</li>
       <li>Klíč je společný pro celý konektor, server nerozlišuje jednotlivé uživatele.</li>
     </ul>
-    <p>Chybí vám nástroj nebo oblast Heliosu? <a href="https://feedco.cz/#kontakt">Napište nám</a>, další oblasti doplňujeme podle potřeb zákazníků.</p>
+    <p>Chybí vám nástroj nebo oblast Heliosu? <a href="https://feedco.cz/#kontakt">Napište nám</a>.</p>
   </main>
 </div>
+
+<script>
+(function () {
+  // Záložky s klienty
+  var tabs = [].slice.call(document.querySelectorAll('[role="tab"]'));
+  function select(tab) {
+    tabs.forEach(function (t) {
+      var on = t === tab;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { select(t); });
+    t.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      var n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      select(n); n.focus();
+    });
+  });
+
+  // Tlačítko Kopírovat u ukázek
+  [].forEach.call(document.querySelectorAll('.codeblock'), function (box) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Kopírovat';
+    b.addEventListener('click', function () {
+      navigator.clipboard.writeText(box.querySelector('code').textContent).then(function () {
+        b.textContent = 'Zkopírováno';
+        setTimeout(function () { b.textContent = 'Kopírovat'; }, 1500);
+      });
+    });
+    box.appendChild(b);
+  });
+
+  // Přehled nástrojů z tools.json, který generuje MCP server (feedco_mcp.toolsdoc).
+  // České popisy a skupiny jsou tady; nástroj, který tu chybí, se ukáže s anglickým názvem ve skupině Další.
+  var GROUPS = [
+    ['Objednávky', ['search_orders', 'get_order', 'list_order_statuses']],
+    ['Produkty a sklad', ['search_products', 'get_product', 'get_stock']],
+    ['Organizace, kontakty a aktivity', ['search_organizations', 'get_organization', 'search_contacts', 'list_activities']],
+    ['Faktury', ['search_invoices', 'get_invoice']],
+    ['Tiskové formuláře', ['search_print_forms', 'get_print_form_guide', 'get_print_form', 'check_print_form_edits', 'create_print_form_copy', 'update_print_form_copy']]
+  ];
+  var CS = {
+    search_orders: 'Hledá objednávky podle čísla, zákazníka, firmy, e-mailu, čísla zásilky, data a stavu.',
+    get_order: 'Vrátí detail objednávky včetně položek.',
+    list_order_statuses: 'Vrátí číselník stavů objednávek.',
+    search_products: 'Hledá produkty podle názvu, kódu a EAN.',
+    get_product: 'Vrátí detail produktu.',
+    get_stock: 'Vrátí stav skladu a prodeje za posledních 30 dní.',
+    search_organizations: 'Hledá organizace podle názvu, IČO, DIČ, čísla, města, e-mailu a telefonu.',
+    get_organization: 'Vrátí detail organizace: adresu, spojení, kontaktní osoby, otevřené pohledávky a závazky.',
+    search_contacts: 'Hledá kontaktní osoby podle jména, e-mailu, telefonu a organizace.',
+    list_activities: 'Vrátí aktivity (kontaktní jednání) od nejnovější.',
+    search_invoices: 'Hledá vydané i přijaté faktury a dobropisy podle čísla, organizace, stavu úhrady a data.',
+    get_invoice: 'Vrátí detail faktury s položkami a úhradou.',
+    search_print_forms: 'Hledá formulář podle názvu.',
+    get_print_form_guide: 'Vrátí asistentovi návod, jak formuláře upravovat.',
+    get_print_form: 'Vrátí přehled formuláře: stránku, pásma a prvky s polohou, textem nebo datovým polem, písmem a barvami.',
+    check_print_form_edits: 'Vyzkouší úpravy nanečisto a vrátí změněné prvky a varování. Nic neuloží.',
+    create_print_form_copy: 'Uloží upravenou kopii jako nový formulář.',
+    update_print_form_copy: 'Provede další úpravy kopie, kterou asistent založil.'
+  };
+  function el(tag, text, cls) {
+    var e = document.createElement(tag);
+    if (text != null) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+  function renderTool(t) {
+    var d = el('details', null, 'tool');
+    var s = el('summary');
+    s.appendChild(el('code', t.name));
+    s.appendChild(el('span', CS[t.name] || t.title));
+    d.appendChild(s);
+    var box = el('div', null, 'params');
+    if (!t.params.length) {
+      box.appendChild(el('p', 'Bez parametrů.'));
+    } else {
+      var table = el('table');
+      var hr = el('tr');
+      ['Parametr', 'Typ', 'Popis'].forEach(function (h) { hr.appendChild(el('th', h)); });
+      table.appendChild(hr);
+      t.params.forEach(function (p) {
+        var tr = el('tr');
+        var name = el('td');
+        name.appendChild(el('code', p.name));
+        if (p.required) name.appendChild(el('span', 'povinný', 'req'));
+        tr.appendChild(name);
+        tr.appendChild(el('td', p.type, 'type'));
+        tr.appendChild(el('td', p.description));
+        table.appendChild(tr);
+      });
+      box.appendChild(table);
+    }
+    d.appendChild(box);
+    return d;
+  }
+  fetch('./tools.json').then(function (r) { return r.json(); }).then(function (doc) {
+    var root = document.getElementById('tools');
+    var byName = {};
+    doc.tools.forEach(function (t) { byName[t.name] = t; });
+    var groups = GROUPS.map(function (g) {
+      return [g[0], g[1].filter(function (n) { return byName[n]; }).map(function (n) { var t = byName[n]; delete byName[n]; return t; })];
+    });
+    var rest = Object.keys(byName).map(function (n) { return byName[n]; });
+    if (rest.length) groups.push(['Další', rest]);
+    root.textContent = '';
+    groups.forEach(function (g) {
+      if (!g[1].length) return;
+      root.appendChild(el('h3', g[0]));
+      g[1].forEach(function (t) { root.appendChild(renderTool(t)); });
+    });
+    document.getElementById('tools-meta').textContent += ' Přehled odpovídá verzi ' + doc.version + '.';
+  }).catch(function () {
+    document.getElementById('tools').textContent = 'Přehled nástrojů se nepodařilo načíst.';
+  });
+})();
+</script>
 
 <footer>
   <div class="wrap">
